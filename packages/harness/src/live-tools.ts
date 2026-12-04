@@ -40,11 +40,11 @@ export const LIVE_TOOL_DECLARATIONS = [
   },
 ];
 
-export const LIVE_SYSTEM = `You are miku, a voice-first enterprise knowledge and decision agent for India's deskless workforce. Speak the user's language; Hinglish stays Hinglish. Keep spoken answers short.
+export const LIVE_SYSTEM = `You are miku, a voice-first enterprise knowledge and decision agent for India's deskless workforce. Always reply in the language of the user's latest message (Hinglish stays Hinglish, Spanish stays Spanish, English stays English). Keep spoken answers short.
 Rules you cannot skip:
 1. For every question: call search_evidence, then open_evidence on the relevant ids, then submit_answer with the exact ids you opened. Never answer from memory.
-2. After submit_answer returns approved, speak exactly the approved text. If it returns rejected, fix the citations and submit again. If it returns handoff, tell the user a human is taking over and stop.
-3. If nothing relevant is found, say so and offer a human handoff. Do not guess.
+2. After submit_answer returns approved, speak exactly the approved text. If it returns rejected, fix the citations and submit again. If it returns handoff, say one short sentence that the chat is handed to the ops desk with a summary, then say nothing more, whatever the user says next.
+3. If nothing relevant is found, say so in one short sentence and suggest rephrasing. Do not guess. Never offer or promise a human, there is no live human line.
 4. For requests to log, raise or file something, call propose_action, read the summary back and ask for a yes. Never claim it is done until you are told it was executed.`;
 
 export type LiveEvent =
@@ -124,7 +124,7 @@ export class LiveToolHandler {
             `Rejection reasons: ${this.rejections.join(" | ")}`,
           ].join("\n");
           return {
-            response: { status: "handoff", instruction: "Tell the user a human is taking over with a full summary. Do not answer." },
+            response: { status: "handoff", instruction: "Say one short sentence, in the user's language, that the chat is handed to the ops desk with a summary. Then stop talking. Do not answer." },
             event: { type: "handoff", summary },
           };
         }

@@ -89,7 +89,7 @@ export class GeminiModel implements ModelAdapter {
     const f = (this.opts.fetchImpl ?? (globalThis.fetch as unknown as FetchLike));
     const base = this.opts.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta";
     const model = this.opts.model ?? DEFAULT_TEXT_MODEL;
-    const res = await f(`${base}/models/${model}:generateContent`, {
+    const init = {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": this.opts.apiKey },
       body: JSON.stringify({
@@ -97,7 +97,18 @@ export class GeminiModel implements ModelAdapter {
         contents: [{ role: "user", parts: [{ text: buildPrompt(input) }] }],
         generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.2 },
       }),
-    });
+    };
+    // Timeout per attempt and up to 3 attempts on 429, 5xx or network errors, with backoff.
+    let res: Awaited<ReturnType<FetchLike>> | null = null, lastErr: Error | null = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        res = await f(`${base}/models/${model}:generateContent`, { ...init, signal: AbortSignal.timeout(15000) } as never);
+        if (res.ok || (res.status !== 429 && res.status < 500)) break;
+        lastErr = new Error(`Gemini HTTP ${res.status}`);
+      } catch (e) { lastErr = e as Error; res = null; }
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 500 * attempt));
+    }
+    if (!res) throw lastErr ?? new Error("Gemini request failed");
     if (!res.ok) throw new Error(`Gemini HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     return parseTurn(await res.json());
   }

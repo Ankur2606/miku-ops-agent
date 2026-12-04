@@ -44,7 +44,7 @@ class Miku(Agent):
         if self.fails >= MAX_FAILS:
             self.audit.add("handoff", tried=self.tried)
             return ("ESCALATE: two attempts failed. Tell the user you are handing over to the on call ops desk, "
-                    "summarise what they asked, and stop answering. Do not guess.")
+                    "say one short sentence in the user's language, and stop answering. Do not guess. Never promise a live human.")
         return "NO_EVIDENCE: say you did not find it and ask the user to rephrase once."
 
     @function_tool

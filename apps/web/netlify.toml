@@ -22,3 +22,7 @@
   from = "/api/lk-token"
   to = "/.netlify/functions/lk-token"
   status = 200
+[[redirects]]
+  from = "/api/health"
+  to = "/.netlify/functions/health"
+  status = 200

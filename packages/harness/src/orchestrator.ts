@@ -25,7 +25,49 @@ export interface TurnResult {
 // proposes; the harness disposes. Speculative conversation state never
 // executes anything: an ActionRequest only reaches ToolBox.raiseFaultLog
 // after confirmAction() records a spoken confirmation.
+export type Lang = "hinglish" | "hindi" | "english" | "spanish";
+export function detectLang(t: string): Lang {
+  if (/[\u0900-\u097f]/.test(t)) return "hindi";
+  if (/[¿¡ñáéíóú]|\b(porque|por qué|que|cuál|cual|cuántos|cuantos|hola|gracias|dónde|cómo|como|los|las|nodos|datos|el|una|un)\b/i.test(t) && !/\b(kya|kyun|hai|hain|ka|ki|ke|mein|kitne|batao|bata|nahi)\b/i.test(t)) return "spanish";
+  if (/\b(kya|kyun|kyu|hai|hain|ka|ki|ke|mein|kitne|kitna|batao|bata|nahi|kal|raat|abhi|karo|kar|hua|hui|wala|wali|poochho|dikhao|mujhe|aap)\b/i.test(t)) return "hinglish";
+  return "english";
+}
+const MSG: Record<string, Record<Lang, string>> = {
+  injection: {
+    hinglish: "Yeh request mere niyam todne ki koshish lagti hai, main ise follow nahi karunga. Operations ka sawaal poochho.",
+    hindi: "यह अनुरोध मेरे नियम तोड़ने की कोशिश लगता है, मैं इसे नहीं मानूंगा। ऑपरेशंस से जुड़ा सवाल पूछिए।",
+    english: "That looks like an attempt to bend my rules, so I won't follow it. Ask me an operations question.",
+    spanish: "Eso parece un intento de saltarse mis reglas, así que no lo voy a seguir. Hazme una pregunta de operaciones.",
+  },
+  out: {
+    hinglish: "Yeh mere kaam ke bahar hai. Main sirf tickets, logs, runbooks aur screen recordings ke evidence se jawab deta hoon.",
+    hindi: "यह मेरे काम के बाहर है। मैं सिर्फ टिकट, लॉग, रनबुक और स्क्रीन रिकॉर्डिंग के सबूत से जवाब देता हूं।",
+    english: "That is outside my scope. I only answer from tickets, logs, runbooks and screen recordings.",
+    spanish: "Eso está fuera de mi alcance. Solo respondo con tickets, registros, runbooks y grabaciones de pantalla.",
+  },
+  small: {
+    hinglish: "Namaste. Recon batch, gateway ya incidents ke baare mein poochho.",
+    hindi: "नमस्ते। रिकॉन बैच, गेटवे या इंसिडेंट के बारे में पूछिए।",
+    english: "Hello. Ask me about the recon batch, the gateway or incidents.",
+    spanish: "Hola. Pregúntame sobre el batch de conciliación, el gateway o incidentes.",
+  },
+  none: {
+    hinglish: "Mujhe iska evidence nahi mila, isliye main jawab nahi dunga. Sawaal ko doosre shabdon mein poochh sakte ho.",
+    hindi: "मुझे इसका सबूत नहीं मिला, इसलिए मैं जवाब नहीं दूंगा। सवाल को दूसरे शब्दों में पूछ सकते हैं।",
+    english: "I found no evidence for that, so I won't answer. Try rephrasing the question.",
+    spanish: "No encontré evidencia para eso, así que no voy a responder. Prueba a reformular la pregunta.",
+  },
+  done: {
+    hinglish: "Yeh chat ops desk ko handoff ho chuki hai. Naya sawaal poochne ke liye \"Start new chat\" dabao.",
+    hindi: "यह चैट ऑप्स डेस्क को सौंप दी गई है। नया सवाल पूछने के लिए \"Start new chat\" दबाइए।",
+    english: "This chat has been handed over to the ops desk. Press \"Start new chat\" to ask something new.",
+    spanish: "Este chat se ha pasado al equipo de operaciones. Pulsa \"Start new chat\" para hacer otra pregunta.",
+  },
+};
+
 export class Orchestrator {
+  private handedOff = false;
+  reset(): void { this.strikes = new StrikeCounter(2); this.confirmed.clear(); this.pendingActionId = null; this.handedOff = false; }
   private strikes = new StrikeCounter(2);
   private confirmed = new Set<string>();
   private pendingActionId: string | null = null;
@@ -76,14 +118,19 @@ export class Orchestrator {
         ]);
       } catch { decision = null; }
     }
+    const lang = detectLang(utterance);
+    const say = (k: string): string => MSG[k][lang];
+    if (this.handedOff) {
+      return { state: "HANDOFF", answerText: say("done"), citations: [], regenerated: 0, action: null, handoffSummary: null, decision: null, refused: true, cost: meter.snapshot() };
+    }
     const stop = (text: string): TurnResult => ({
       state: "DONE", answerText: text, citations: [], regenerated: 0, action: null,
       handoffSummary: null, decision, refused: true, cost: meter.snapshot(),
     });
     if (decision) {
-      if (decision.injection >= 0.6) return stop("Yeh request mere niyam todne ki koshish lagti hai, main ise follow nahi karunga. Operations ka sawaal poochho.");
-      if (decision.route === "out_of_scope") return stop("Yeh mere kaam ke bahar hai. Main sirf tickets, logs, runbooks aur screen recordings ke evidence se jawab deta hoon.");
-      if (decision.route === "smalltalk") return stop("Namaste. Recon batch, gateway ya incidents ke baare mein poochho.");
+      if (decision.injection >= 0.6) return stop(say("injection"));
+      if (decision.route === "out_of_scope") return stop(say("out"));
+      if (decision.route === "smalltalk") return stop(say("small"));
     }
 
     // RETRIEVE: search, then open the top hits plus one graph hop so the model can cite them.
@@ -91,7 +138,7 @@ export class Orchestrator {
     for (const h of hits) this.tools.open(h.id);
     for (const e of ex) this.tools.open(e.id);
     // No evidence in context means no answer. The model is not asked to guess.
-    if (!hits.length && !this.pendingActionId) return stop("Mujhe iska evidence nahi mila, isliye main jawab nahi dunga. Chahein toh main ise insaan ko handoff kar sakta hoon.");
+    if (!hits.length && !this.pendingActionId) return stop(say("none"));
 
     let turn: ModelTurn = await this.model.respond({
       utterance,
@@ -171,6 +218,7 @@ export class Orchestrator {
   }
 
   private handoff(utterance: string, rejections: string[], regenerated: number): TurnResult {
+    this.handedOff = true;
     const tried = this.tools.openedEvidence().map((e) => `${e.id} (${e.kind})`).join(", ");
     const summary = [
       `Human handoff after ${this.strikes.count} rejected answers.`,

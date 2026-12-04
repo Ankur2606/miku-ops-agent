@@ -195,6 +195,23 @@ function renderApp(): void {
     location.reload();
   });
 
+  let handedOffLive = false;
+  (window as unknown as { __mikuTest?: unknown }).__mikuTest = { handoffCard: (s: string) => handoffCard(s) };
+  function handoffCard(summary: string): void {
+    document.querySelector(".handoff-card")?.remove();
+    const d = document.createElement("div"); d.className = "handoff-card";
+    d.innerHTML = `<div class="evh">Handed over to the ops desk</div><pre></pre><p>This chat is closed. Start a new one to ask something else.</p><button type="button" class="send newchat">Start new chat</button>`;
+    d.querySelector("pre")!.textContent = summary;
+    d.querySelector(".newchat")!.addEventListener("click", () => {
+      if (lkRoom) void lkRoom.disconnect(); else if (liveReady) stopLive();
+      orch.reset(); awaitingConfirm = null; handedOffLive = false; feed.innerHTML = ""; $("audit").innerHTML = '<li class="empty">No tool calls yet.</li>';
+      stateEl.textContent = "LISTEN"; msg("miku", "Naya chat shuru. Kal raat ke recon batch, gateway ya incidents ke baare mein poochho.");
+    });
+    feed.appendChild(d); feed.scrollTop = feed.scrollHeight; stateEl.textContent = "HANDOFF";
+    typed.disabled = true; typed.placeholder = "Chat handed over. Start a new chat to continue.";
+    const re = (): void => { typed.disabled = false; typed.placeholder = "Poochho: kal raat wala recon batch kyun fail hua?"; };
+    d.querySelector(".newchat")!.addEventListener("click", re);
+  }
   function msg(cls: string, text: string): HTMLDivElement {
     const d = document.createElement("div");
     d.className = `msg ${cls}`;
@@ -252,7 +269,15 @@ function renderApp(): void {
     awaitingConfirm = null;
     stateEl.textContent = "RETRIEVE";
     const typing = msg("miku typing", "miku soch raha hai…");
-    const res = await orch.handleUtterance(text);
+    let res: Awaited<ReturnType<typeof orch.handleUtterance>>;
+    try { res = await orch.handleUtterance(text); }
+    catch (e) {
+      console.error("[miku] turn failed", e);
+      typing.parentElement!.remove(); stateEl.textContent = "LISTEN";
+      const b = msg("miku", "Kuch gadbad ho gayi, jawab nahi bana. Dobara try karo.");
+      b.parentElement!.insertAdjacentHTML("beforeend", `<div class="note">Error: ${esc(String((e as Error).message || e).slice(0, 120))}</div>`);
+      return;
+    }
     typing.parentElement!.remove();
     stateEl.textContent = res.state;
     history.push({ q: text, ms: res.cost.elapsedMs, usd: res.cost.estimatedUsd, ok: res.state !== "HANDOFF" });
@@ -287,12 +312,7 @@ function renderApp(): void {
       d.querySelector(".yes")!.addEventListener("click", () => void handle("haan"));
       d.querySelector(".no")!.addEventListener("click", () => { d.remove(); awaitingConfirm = null; msg("miku", "Theek hai, kuch execute nahi kiya."); });
     }
-    if (res.handoffSummary) {
-      const d = document.createElement("pre");
-      d.className = "handoff";
-      d.textContent = res.handoffSummary;
-      feed.appendChild(d);
-    }
+    if (res.handoffSummary) handoffCard(res.handoffSummary);
     renderAudit();
     feed.scrollTop = feed.scrollHeight;
   }
@@ -302,6 +322,7 @@ function renderApp(): void {
   let liveReady = false;
   let stopMic: (() => void) | null = null;
   let userBubble: HTMLDivElement | null = null;
+  let lastRouteSig = "", lastRouteTurn = -1, turnNo = 0;
   let pendingConfirm: HTMLElement | null = null;
   const player = new Player();
   const livebar = document.createElement("div");
@@ -311,6 +332,7 @@ function renderApp(): void {
   livebar.innerHTML = `<div class="vsheet">
     <div class="vcard"><span class="vdot" aria-hidden="true"></span><div class="vtxt"><b id="vstate">Voice off</b><span id="liveTxt"></span></div><b class="vtime" id="vtime" aria-label="Call length"></b></div>
     <div class="orbwrap"><div class="orb" id="orb" aria-hidden="true"><i></i><i></i><i></i></div></div>
+    <div class="vrt" id="vrt" hidden></div>
     <div class="vcaps" aria-live="polite" aria-atomic="false"><p class="cu" id="capU"></p><p class="cm" id="capM"></p></div>
     <div class="vbar"><button type="button" class="vbtn" id="vmute" aria-pressed="false" aria-label="Mute microphone"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" class="mm"/><path d="M4 4l16 16" class="ms"/></svg><span>Mute</span></button>
     <button type="button" class="vend" id="vend" aria-label="Hang up"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Hang up</span></button></div>
@@ -323,13 +345,20 @@ function renderApp(): void {
   const setMuted = (m: boolean): void => { muted = m; $("vmute").setAttribute("aria-pressed", String(m)); $("vmute").setAttribute("aria-label", m ? "Unmute microphone" : "Mute microphone"); $("vmute").lastElementChild!.textContent = m ? "Unmute" : "Mute"; livebar.classList.toggle("muted", m); lkRoom?.localParticipant.setMicrophoneEnabled(!m).catch(() => {}); };
   const setLive = (on: boolean, txt: string): void => {
     livebar.classList.toggle("on", on); $("liveTxt").textContent = txt; mic.classList.toggle("on", on);
-    if (on) { document.body.classList.add("vlock"); if (!wasOn) $("vend").focus(); } else { document.body.classList.remove("vlock"); setMuted(false); $("capU").textContent = ""; $("capM").textContent = ""; if (wasOn) mic.focus(); }
+    if (on) { document.body.classList.add("vlock"); if (!wasOn) $("vend").focus(); } else { document.body.classList.remove("vlock"); setMuted(false); $("capU").textContent = ""; $("capM").textContent = ""; $("vrt").hidden = true; if (wasOn) mic.focus(); }
     wasOn = on;
     if (on && vTimer === null) { vStart = Date.now(); vTimer = window.setInterval(() => { const t = Math.floor((Date.now() - vStart) / 1000); $("vtime").textContent = `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; }, 1000); }
     if (!on) { if (vTimer !== null) clearInterval(vTimer); vTimer = null; $("vtime").textContent = ""; setVS("off"); }
   };
   const orbEl = $("orb");
-  const markSpeaking = (): void => { setVS("speaking"); clearTimeout(speakTimer); speakTimer = window.setTimeout(() => { if (livebar.dataset.state === "speaking") setVS("listening"); }, 500); };
+  // Speaking holds until the audio queue has actually drained, not just until the next chunk is late.
+  const settleSpeaking = (): void => {
+    clearTimeout(speakTimer);
+    const left = player.remainingMs();
+    if (left > 0) { speakTimer = window.setTimeout(settleSpeaking, left + 180); return; }
+    if (livebar.dataset.state === "speaking") setVS(muted ? "listening" : "listening");
+  };
+  const markSpeaking = (): void => { setVS("speaking"); clearTimeout(speakTimer); speakTimer = window.setTimeout(settleSpeaking, Math.max(300, player.remainingMs() + 180)); };
   $("vmute").addEventListener("click", () => setMuted(!muted));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && livebar.classList.contains("on")) $("vend").click(); });
   $("vend").addEventListener("click", () => { if (lkRoom) void lkRoom.disconnect(); else stopLive(); });
@@ -341,9 +370,9 @@ function renderApp(): void {
   const caption = (role: "user" | "miku", t: string): void => {
     if (role === "user") {
       if (agentBubble) { fin(agentBubble); agentBubble = null; }
-      if (!userBubble) { userBubble = msg("user live", clean(t)); $("capM").textContent = ""; } else userBubble.textContent = clean(t);
+      if (!userBubble) { turnNo++; userBubble = msg("user live", clean(t)); $("capM").textContent = ""; } else userBubble.textContent = clean(t);
       $("capU").textContent = clean(t); livebar.dataset.who = "user";
-      if (livebar.dataset.state !== "speaking") setVS("listening");
+      if (livebar.dataset.state !== "speaking" && player.remainingMs() <= 0) setVS("listening");
     } else {
       if (userBubble) { fin(userBubble); userBubble = null; }
       if (!agentBubble) agentBubble = msg("miku live", clean(t)); else if (!agentBubble.dataset.approved) agentBubble.textContent = clean(t);
@@ -380,13 +409,13 @@ function renderApp(): void {
       onAudio: (b) => { void player.resume(); player.enqueue(b); markSpeaking();
         if (live && live.firstAudioAt) { $("lat").textContent = `${((live.firstAudioAt - live.lastInputAt) / 1000).toFixed(1)}s`; } },
       onInterrupted: () => { player.flush(); clearTimeout(speakTimer); setVS("listening"); fin(agentBubble); agentBubble = null; },
-      onTurnComplete: () => { finalizeTurn(); if (livebar.dataset.state !== "off") setVS("listening"); },
-      onDecision: (route, inj) => { feed.insertAdjacentHTML("beforeend", `<div class="note route">Router · ${esc(route.replaceAll("_"," "))} · injection ${(inj * 100).toFixed(0)}% · gates live tools</div>`); },
+      onTurnComplete: () => { finalizeTurn(); if (handedOffLive && liveReady) { setTimeout(() => { if (liveReady) stopLive(); }, player.remainingMs() + 600); return; } if (livebar.dataset.state === "thinking") setVS("listening"); else if (livebar.dataset.state === "speaking") settleSpeaking(); },
+      onDecision: (route, inj) => { const sig = `${route}|${Math.round(inj * 100)}`; if (lastRouteSig === sig && !userBubble && lastRouteTurn === turnNo) return; lastRouteSig = sig; lastRouteTurn = turnNo; { const v = $("vrt"); v.hidden = false; v.textContent = `Decisions API router: ${route.replaceAll("_", " ")} · injection ${Math.round(inj * 100)}% · tools gated`; } feed.insertAdjacentHTML("beforeend", `<div class="note route">Router · ${esc(route.replaceAll("_"," "))} · injection ${(inj * 100).toFixed(0)}% · gates live tools</div>`); },
       onTranscript: (role, t) => caption(role, t),
       onToolCall: (name) => { if (livebar.dataset.state !== "speaking") setVS("thinking"); stateEl.textContent = name === "submit_answer" ? "GUARDRAIL" : name === "propose_action" ? "CONFIRM" : "RETRIEVE"; renderAudit(); },
       onEvent: (e) => {
         if (e.type === "answer") showAnswer(e.text, e.citations, e.regenerated);
-        if (e.type === "handoff") { userBubble = null; stateEl.textContent = "HANDOFF"; const d = document.createElement("pre"); d.className = "handoff"; d.textContent = e.summary; feed.appendChild(d); feed.scrollTop = feed.scrollHeight; }
+        if (e.type === "handoff") { userBubble = null; handedOffLive = true; handoffCard(e.summary); setTimeout(() => { if (handedOffLive && liveReady) { stopLive(); } }, 9000); }
         if (e.type === "action") {
           userBubble = null; pendingConfirm?.remove();
           const d = document.createElement("div");

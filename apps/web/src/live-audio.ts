@@ -56,5 +56,6 @@ export class Player {
     s.start(t); this.next = t + buf.duration;
     this.live.add(s); s.onended = () => this.live.delete(s);
   }
+  remainingMs(): number { return Math.max(0, (this.next - this.ctx.currentTime) * 1000); }
   flush(): void { for (const s of this.live) { try { s.stop(); } catch { /* already ended */ } } this.live.clear(); this.next = 0; }
 }

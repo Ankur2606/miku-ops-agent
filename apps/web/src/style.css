@@ -272,3 +272,8 @@ body.vlock{overflow:hidden}
 .shell.no-side{column-gap:0}
 .shell .main{min-width:0}}
 @media(max-width:1000px){.tgs{display:none}}
+.handoff-card{margin:12px 0;padding:16px;border-radius:18px;border:1px solid rgba(183,156,245,.4);background:rgba(183,156,245,.07);display:flex;flex-direction:column;gap:10px}
+.handoff-card pre{margin:0;white-space:pre-wrap;font-family:var(--mono);font-size:11.5px;color:var(--mut);max-height:30dvh;overflow:auto}
+.handoff-card p{margin:0;font-size:14px}
+.handoff-card .newchat{align-self:stretch;min-height:48px;border-radius:24px}
+.vrt{width:100%;font-family:var(--mono);font-size:11px;color:var(--mut);text-align:center;position:relative}

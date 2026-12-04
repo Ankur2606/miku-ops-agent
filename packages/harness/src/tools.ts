@@ -36,6 +36,8 @@ const CONCEPTS: Record<string, string[]> = {
   escalate: ["escalate", "escalation", "human", "insaan", "handoff", "agent", "call", "callback"],
   payout: ["payout", "payouts", "duplicate", "double", "idempotency", "idempotent"],
   fault: ["fault", "faultlog", "raise", "file", "log", "ticket", "incident", "complaint", "shikayat"],
+  recording: ["grabaciones", "grabación", "grabacion", "recording", "recordings", "recorded", "video", "videos", "frame", "frames", "keyframe", "screen", "रिकॉर्डिंग"],
+  stats: ["nodos", "datos", "cuantos", "cuántos", "node", "nodes", "edges", "count", "total", "kitne", "kitni", "graph", "corpus", "documents", "docs", "sources", "size", "data"],
   postmortem: ["postmortem", "outage", "rollback", "incident"],
 };
 
@@ -61,6 +63,7 @@ function conceptKeys(text: string): Set<string> {
 function terms(text: string): string[] {
   const toks = tokenize(text);
   const out: string[] = [...toks];
+  for (const t of toks) if (t.length > 4 && t.endsWith("s") && !t.endsWith("ss")) { out.push(t.slice(0, -1)); }
   for (const t of toks) if (/[-_]/.test(t)) for (const p of t.split(/[-_]+/)) if (p.length > 1) { out.push(p); toks.push(p); }
   for (const t of toks) for (const k of WORD2CONCEPT.get(t) ?? []) out.push(`c:${k}`);
   return out;
@@ -114,13 +117,25 @@ export class ToolBox {
         });
       }
     } catch { /* keyframes are optional until the video is built */ }
+    // Computed facts about the loaded corpus, so count questions are answerable with a citation.
+    const g0 = KnowledgeGraph.build([...this.evidence.values()], (id) => {
+      if (id.startsWith("log:")) return this.corpus.readLog(id.slice(4));
+      if (id.startsWith("wiki:")) return this.corpus.readWiki(id.slice(5));
+      return "";
+    });
+    const st = g0.stats(), nEv = this.evidence.size;
+    const by = (k: string) => [...this.evidence.values()].filter((e) => e.kind === k).length;
+    this.evidence.set("stats:corpus", {
+      id: "stats:corpus", kind: "wiki", title: "Corpus statistics (computed from the loaded data)", uri: "stats://corpus", opened: false,
+      snippet: `Corpus statistics, computed at load: the in memory knowledge graph has ${st.nodes} nodes (${nEv} evidence nodes plus ${st.nodes - nEv} concept nodes) and ${st.edges} MENTIONS edges. Evidence nodes: ${by("ticket")} tickets, ${by("log")} service logs, ${by("wiki")} docs and runbooks, ${by("keyframe")} screen recording frames. The hosted Neo4j copy may differ slightly.`,
+    });
     this.buildIndex();
   }
 
   private graphCache: KnowledgeGraph | null = null;
   graph(): KnowledgeGraph {
     if (!this.graphCache) {
-      this.graphCache = KnowledgeGraph.build([...this.evidence.values()], (id) => {
+      this.graphCache = KnowledgeGraph.build([...this.evidence.values()].filter((e) => !e.id.startsWith("stats:")), (id) => {
         if (id.startsWith("log:")) return this.corpus.readLog(id.slice(4));
         if (id.startsWith("wiki:")) return this.corpus.readWiki(id.slice(5));
         return "";
@@ -181,7 +196,7 @@ export class ToolBox {
     for (const t of this.corpus.tickets()) this.bodies.set(t.id, `${t.title}. ${t.summary} ${((t as any).tags ?? []).join(" ")} ${(t as any).service ?? ""}`);
     for (const f of this.corpus.listLogs()) this.bodies.set(`log:${f}`, this.corpus.readLog(f));
     for (const f of this.corpus.listWikis()) this.bodies.set(`wiki:${f}`, this.corpus.readWiki(f));
-    for (const [id, e] of this.evidence) if (e.kind === "keyframe") this.bodies.set(id, `${e.title} ${e.snippet}`);
+    for (const [id, e] of this.evidence) if (e.kind === "keyframe" || id.startsWith("stats:")) this.bodies.set(id, `${e.title} ${e.snippet}`);
     let total = 0;
     for (const [id, body] of this.bodies) {
       const m = new Map<string, number>();

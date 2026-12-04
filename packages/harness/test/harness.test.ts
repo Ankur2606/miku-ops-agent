@@ -136,7 +136,7 @@ test("no evidence in context means no answer and no model call", async () => {
   const orch = new Orchestrator(model, tools);
   const r = await orch.handleUtterance("zzqx vvv blorp");
   assert.equal(r.refused, true);
-  assert.match(r.answerText ?? "", /nahi/);
+  assert.match(r.answerText ?? "", /nahi|no evidence/);
   assert.equal(model.calls, 0);
 });
 
@@ -197,4 +197,26 @@ test("live tools: router verdict gates tools in code, not by model choice", asyn
   h.newTurn("log a fault for gateway timeout");
   h.setDecision({ route: "fault_action", injection: 0.01 });
   assert.equal(status("propose_action", { summary: "gateway timeout", service: "gw" }), "awaiting_user_confirmation");
+});
+
+test("after a handoff the chat is closed in the user's language until reset", async () => {
+  const tools = new ToolBox(nodeCorpus(corpus));
+  const model = new ScriptedModel([() => canonicalAnswer(["log:gateway.log"]), () => canonicalAnswer(["keyframe:never-opened.png"])]);
+  const orch = new Orchestrator(model, tools);
+  await orch.handleUtterance(UTTERANCE);
+  const a = await orch.handleUtterance("¿Por qué?");
+  assert.equal(a.state, "HANDOFF");
+  assert.match(a.answerText ?? "", /Start new chat/);
+  assert.match(a.answerText ?? "", /Este chat/);
+  const b = await orch.handleUtterance("Okay.");
+  assert.match(b.answerText ?? "", /handed over/);
+  orch.reset();
+  const c = await orch.handleUtterance("Okay.");
+  assert.notEqual(c.state, "HANDOFF");
+});
+
+test("count and recording questions find evidence", () => {
+  const tools = new ToolBox(nodeCorpus(corpus));
+  assert.equal(tools.search("kitne nodes hain current data mein")[0]?.id, "stats:corpus");
+  assert.ok(tools.search("The recent recordings say what?").some((e) => e.id.startsWith("keyframe:")));
 });

@@ -26,6 +26,20 @@ Netlify functions: gemini proxy, live token, LiveKit token, graph (Neo4j, Text2C
 Neo4j Aura: knowledge graph + audit nodes
 ```
 
+## Where each piece runs
+
+| Piece | Browser Live path | Hosted LiveKit path |
+|---|---|---|
+| Gemini Live (audio in, audio out) | Yes, direct WebSocket with a short lived token | Yes, inside the hosted agent |
+| Google ADK agent core | No. The browser path uses the harness in TypeScript (same gates, no ADK runtime) | Yes, ADK agent on LiveKit Cloud |
+| Decisions API router (injection and scope) | Yes, runs on each final user transcript and gates the tools | Yes, inside search_evidence |
+| Citation gate, two strike handoff, fault confirmation gate | Citation gate is advisory with audio models, fault confirmation is enforced in code | Same |
+| Neo4j graph (Text2Cypher, BFS) | Yes, through /api/graph | Yes, direct Query API |
+
+Neo4j holds 116 MikuNode nodes (15 tickets, 3 logs, 7 docs, 3 keyframes, 88 concepts) and 189 MENTIONS edges. Check it any time with `GET /api/health`, which reports configuration and live Neo4j counts without exposing secrets.
+
+After a human handoff the chat closes with a summary card and a "Start new chat" button. Replies match the language of the user's last message (Hinglish, Hindi, English, Spanish for fixed messages).
+
 ## Built and not built
 
 | Area | Status | Notes |
