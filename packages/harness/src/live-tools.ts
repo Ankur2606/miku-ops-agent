@@ -30,6 +30,11 @@ export const LIVE_TOOL_DECLARATIONS = [
     },
   },
   {
+    name: "ask_agent",
+    description: "Hand a complex question to the server side ADK agent: multi step questions, comparisons across several tickets or logs, counts over the graph, or when search_evidence found nothing useful twice. It searches, opens evidence and returns a cited answer. Takes 2 to 5 seconds. Speak the returned text exactly.",
+    parameters: { type: "OBJECT", properties: { question: { type: "STRING" } }, required: ["question"] },
+  },
+  {
     name: "propose_action",
     description: "Propose a consequential action such as logging a fault. It does NOT run. The user must confirm separately. Read the summary back and ask for a yes.",
     parameters: {
@@ -45,7 +50,8 @@ Rules you cannot skip:
 1. For every question: call search_evidence, then open_evidence on the relevant ids, then submit_answer with the exact ids you opened. Never answer from memory.
 2. After submit_answer returns approved, speak exactly the approved text. If it returns rejected, fix the citations and submit again. If it returns handoff, say one short sentence that the chat is handed to the ops desk with a summary, then say nothing more, whatever the user says next.
 3. If nothing relevant is found, say so in one short sentence and suggest rephrasing. Do not guess. Never offer or promise a human, there is no live human line.
-4. For requests to log, raise or file something, call propose_action, read the summary back and ask for a yes. Never claim it is done until you are told it was executed.`;
+4. Use search_evidence, open_evidence and submit_answer for simple lookups. For multi step, comparison or counting questions, or if two searches found nothing useful, call ask_agent once with the full question; say "ek minute" first, then speak the returned text exactly. ask_agent answers are already verified.
+5. For requests to log, raise or file something, call propose_action, read the summary back and ask for a yes. Never claim it is done until you are told it was executed.`;
 
 export type LiveEvent =
   | { type: "answer"; text: string; citations: string[]; regenerated: number }
@@ -98,6 +104,17 @@ export class LiveToolHandler {
     if (d.route === "smalltalk") return refuse("router says smalltalk: greet and ask for an ops question");
     if (name === "propose_action" && d.route !== "fault_action") return refuse("router did not classify this as a fault action request");
     return null;
+  }
+
+  // Router gate check for tools executed outside handle() (ask_agent).
+  gateCheck(name: string): { response: Record<string, unknown>; event: LiveEvent } | null { return this.gate(name); }
+
+  // An ADK answer arrives already verified server side. Mirror its evidence as opened here so the local state stays consistent.
+  acceptAgentAnswer(r: { text?: string | null; citations?: string[]; handoff?: boolean; summary?: string; refused?: string }): { response: Record<string, unknown>; event: LiveEvent } {
+    if (r.handoff) return { response: { status: "handoff", instruction: "Say one short sentence, in the user's language, that the chat is handed to the ops desk with a summary. Then stop talking. Do not answer." }, event: { type: "handoff", summary: r.summary ?? "Human handoff from ADK agent." } };
+    if (r.refused || !r.text) return { response: { status: "refused", instruction: "Tell the user briefly you cannot answer this. Do not guess." }, event: { type: "none" } };
+    for (const id of r.citations ?? []) this.tools.open(id);
+    return { response: { status: "approved", instruction: "Speak exactly this text now.", text: r.text }, event: { type: "answer", text: r.text, citations: r.citations ?? [], regenerated: 0 } };
   }
 
   handle(name: string, args: Record<string, unknown>): { response: Record<string, unknown>; event: LiveEvent } {

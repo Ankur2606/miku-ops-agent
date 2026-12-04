@@ -31,14 +31,16 @@ Neo4j Aura: knowledge graph + audit nodes
 | Piece | Browser Live path | Hosted LiveKit path |
 |---|---|---|
 | Gemini Live (audio in, audio out) | Yes, direct WebSocket with a short lived token | Yes, inside the hosted agent |
-| Google ADK agent core | No. The browser path uses the harness in TypeScript (same gates, no ADK runtime) | Yes, ADK agent on LiveKit Cloud |
+| Google ADK agent core | Only for `ask_agent` and typed text (ADK JS on a Netlify Function). Voice tool loop is the TypeScript harness | Yes, ADK agent on LiveKit Cloud |
 | Decisions API router (injection and scope) | Yes, runs on each final user transcript and gates the tools | Yes, inside search_evidence |
 | Citation gate, two strike handoff, fault confirmation gate | Citation gate is advisory with audio models, fault confirmation is enforced in code | Same |
 | Neo4j graph (Text2Cypher, BFS) | Yes, through /api/graph | Yes, direct Query API |
 
-Optional ADK in the browser stack: `POST /api/adk` (Netlify Function, `@google/adk` 2.5.0) runs the Decisions router, an ADK LlmAgent with search_evidence and open_evidence tools, and the citation gate with two strikes, stateless per request, 50 s budget under Netlify's 60 s limit. Enable in the UI with `localStorage.setItem("miku.engine","adk")`. Default stays the in browser harness; the ADK path falls back to it on any error. Text only, no audio: Netlify Functions cannot hold a WebSocket, so browser voice still talks to Gemini Live directly.
-
-Browser voice tools: the Gemini Live model still runs in the browser (ephemeral token), but each tool call is POSTed to `/api/live-tool`, which runs it as a Google ADK `FunctionTool` behind the router gate and the citation gate. Turn state travels as an HMAC signed blob, so the client cannot forge opened evidence. Any failure or a 4 s timeout falls back to the same tools in the browser; `localStorage.miku.remoteTools = "0"` turns it off. The Live model orchestration itself is not an ADK Runner.
+How ADK is used (free tier, all on Netlify Functions):
+- Typed and dictated questions go to `POST /api/adk` by default: Decisions router, then a Google ADK `LlmAgent` (`@google/adk` 2.5.0) with `search_evidence` (returns the top hits already opened) and `open_evidence`, then the citation gate with two strikes. Stateless per request, 8 s client timeout, any error or a fault action request falls back to the in browser harness (which owns the confirm step). Measured 1 to 10 s, typically 3 to 5 s on the free Gemini key, against about 1 s for the in browser harness. `localStorage.miku.engine = "local"` switches typed text back to the harness.
+- Browser voice uses the in browser tools (zero added latency). For multi step, comparison or counting questions the Live model can call one `ask_agent` tool, which calls the same `/api/adk` and speaks the verified answer. Router gating applies to `ask_agent` as to the other tools.
+- `/api/live-tool` (every voice tool call as an ADK FunctionTool with HMAC signed turn state) is kept as an opt in strict mode: `localStorage.miku.remoteTools = "1"`. It adds about 0.13 s per call warm. Without it, voice tool state lives in the browser, so a modified client could skip the citation gate; the router and fault confirmation still run in code, and the citation gate was already advisory with audio models.
+- The Live model orchestration is Gemini Live, not an ADK Runner. Netlify Functions cannot hold a WebSocket, and Netlify Server needs a credit based plan, so full ADK runLive is not used here. The hosted LiveKit worker runs the Python ADK agent.
 
 Neo4j holds 116 MikuNode nodes (15 tickets, 3 logs, 7 docs, 3 keyframes, 88 concepts) and 189 MENTIONS edges. Check it any time with `GET /api/health`, which reports configuration and live Neo4j counts without exposing secrets.
 

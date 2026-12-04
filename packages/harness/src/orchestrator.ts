@@ -65,8 +65,12 @@ const MSG: Record<string, Record<Lang, string>> = {
   },
 };
 
+export function refusalText(kind: "injection" | "out" | "small" | "none" | "done", utterance: string): string { return MSG[kind][detectLang(utterance)]; }
+
 export class Orchestrator {
   private handedOff = false;
+  get isHandedOff(): boolean { return this.handedOff; }
+  markHandedOff(): void { this.handedOff = true; }
   reset(): void { this.strikes = new StrikeCounter(2); this.confirmed.clear(); this.pendingActionId = null; this.handedOff = false; }
   private strikes = new StrikeCounter(2);
   private confirmed = new Set<string>();

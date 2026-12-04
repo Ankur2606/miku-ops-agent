@@ -45,6 +45,8 @@ export class LiveClient {
   decider: DecisionModel | null = null;
   // Optional server side tool execution (ADK FunctionTools behind /api/live-tool). Null result means fall back to local.
   remote: ((name: string, args: Record<string, unknown>, state: LiveState) => Promise<{ response: Record<string, unknown>; event: LiveEvent; state: LiveState } | null>) | null = null;
+  // ask_agent: complex questions go to the server side ADK agent. Resolves to its verified result or null.
+  askAgent: ((question: string) => Promise<{ text?: string | null; citations?: string[]; handoff?: boolean; summary?: string; refused?: string } | null>) | null = null;
   onRemote: ((ok: boolean) => void) | null = null;
   private decisionFor: Promise<void> | null = null;
   firstAudioAt: number | null = null;
@@ -138,7 +140,14 @@ export class LiveClient {
     for (const fc of calls as any[]) {
       this.hooks.onToolCall?.(fc.name, fc.args ?? {});
       let out: { response: Record<string, unknown>; event: LiveEvent } | null = null;
-      if (this.remote) {
+      if (fc.name === "ask_agent") {
+        out = this.handler.gateCheck("ask_agent");
+        if (!out) {
+          let r = null;
+          try { r = this.askAgent ? await this.askAgent(String(fc.args?.question ?? "")) : null; } catch { r = null; }
+          out = r ? this.handler.acceptAgentAnswer(r) : { response: { status: "unavailable", instruction: "The agent is unavailable. Use search_evidence and open_evidence yourself." }, event: { type: "none" } };
+        }
+      } else if (this.remote) {
         try {
           const r = await this.remote(fc.name, fc.args ?? {}, this.handler.exportState());
           if (r) { this.handler.importState(r.state); if (r.event.type === "action") this.handler.pendingAction = { summary: r.event.summary, params: r.event.params }; out = r; this.onRemote?.(true); }

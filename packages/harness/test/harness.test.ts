@@ -220,3 +220,16 @@ test("count and recording questions find evidence", () => {
   assert.equal(tools.search("kitne nodes hain current data mein")[0]?.id, "stats:corpus");
   assert.ok(tools.search("The recent recordings say what?").some((e) => e.id.startsWith("keyframe:")));
 });
+
+test("ask_agent answers are mirrored locally and obey the router gate", async () => {
+  const { LiveToolHandler } = await import("../src/live-tools.ts");
+  const h = new LiveToolHandler(new ToolBox(nodeCorpus(corpus)));
+  h.newTurn("x");
+  const ok = h.acceptAgentAnswer({ text: "gateway cert", citations: ["INC-2291"] });
+  assert.equal(ok.response.status, "approved");
+  assert.equal(ok.event.type, "answer");
+  const hand = h.acceptAgentAnswer({ handoff: true, summary: "s" });
+  assert.equal(hand.event.type, "handoff");
+  h.setDecision({ route: "out_of_scope", injection: 0.1 });
+  assert.equal(h.gateCheck("ask_agent")?.response.status, "refused");
+});

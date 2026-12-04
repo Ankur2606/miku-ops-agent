@@ -5,6 +5,7 @@ import { ToolBox } from "../../../../packages/harness/src/tools.ts";
 import { memoryCorpus } from "../../../../packages/harness/src/corpus-source.ts";
 import { GeminiDecisionApi } from "../../../../packages/harness/src/decision.ts";
 import { verifyCitations, requiresCitation, StrikeCounter } from "../../../../packages/harness/src/guardrails.ts";
+import { refusalText } from "../../../../packages/harness/src/orchestrator.ts";
 import { corpusData } from "../../src/corpus-data.ts";
 
 // miku on Google ADK (JS), server side. One stateless run per request:
@@ -12,7 +13,7 @@ import { corpusData } from "../../src/corpus-data.ts";
 // Sync Netlify functions are capped at 60 s, so the whole run has a 50 s budget.
 const MODEL = "gemini-3.1-flash-lite";
 const INSTR = `You are miku, an operations assistant. Answer only from evidence returned by your tools.
-For every question: call search_evidence, call open_evidence on each id you will rely on, then reply in exactly this format:
+For every question: call search_evidence once (it returns the top hits already opened with their text; call it again with different words only if nothing relevant came back; use open_evidence only for an id you saw elsewhere), then reply in exactly this format:
 ANSWER: <short answer in the user's language, Hinglish stays Hinglish, Spanish stays Spanish>
 CITATIONS: <comma separated ids you opened>
 If search finds nothing relevant, reply ANSWER: <say you found no evidence, in the user's language> and CITATIONS: none. Never guess.`;
@@ -32,12 +33,16 @@ export default async (req) => {
     let decision = null;
     try { decision = await Promise.race([new GeminiDecisionApi({ apiKey: key }).decide(q), new Promise((_, rj) => setTimeout(() => rj(new Error("router timeout")), 4000))]); } catch (e) { trace.push("router unavailable: " + String(e.message).slice(0, 40)); }
     const refuse = (kind, text) => json({ engine: "google-adk-js", refused: kind, text, citations: [], decision, trace, ms: Date.now() - t0 });
-    if (decision?.injection >= 0.6) return refuse("injection", "Request blocked by the router (injection).");
-    if (decision?.route === "out_of_scope") return refuse("out_of_scope", "Out of scope: I answer only from tickets, logs, runbooks and recordings.");
-    if (decision?.route === "smalltalk") return refuse("smalltalk", "Hello. Ask about the recon batch, gateway or incidents.");
+    if (decision?.route === "fault_action" && decision.injection < 0.6) return json({ defer: "local", decision, trace, ms: Date.now() - t0 });
+    if (decision?.injection >= 0.6) return refuse("injection", refusalText("injection", q));
+    if (decision?.route === "out_of_scope") return refuse("out_of_scope", refusalText("out", q));
+    if (decision?.route === "smalltalk") return refuse("smalltalk", refusalText("small", q));
 
-    const search = new FunctionTool({ name: "search_evidence", description: "Search tickets, logs, docs and recording frames. Returns ids and snippets.", parameters: z.object({ query: z.string() }),
-      execute: async ({ query }) => { const hs = tools.search(query).slice(0, 5); trace.push(`search_evidence(${query.slice(0, 40)}) -> ${hs.map((h) => h.id).join(",") || "none"}`); return { hits: hs.map((h) => ({ id: h.id, title: h.title, snippet: h.snippet })) }; } });
+    const search = new FunctionTool({ name: "search_evidence", description: "Search tickets, logs, docs and recording frames. Returns the top hits already opened, with their text. You may cite those ids.", parameters: z.object({ query: z.string() }),
+      execute: async ({ query }) => { const hs = tools.search(query).slice(0, 4);
+        // Top hits are opened and returned in full in this one call, so the agent needs one tool round trip, not three.
+        trace.push(`search_evidence(${query.slice(0, 40)}) -> ${hs.map((h) => h.id).join(",") || "none"} (opened)`);
+        return { opened_hits: hs.map((h) => { tools.open(h.id); return { id: h.id, title: h.title, text: (tools.readFull(h.id) ?? h.snippet).slice(0, 1400) }; }) }; } });
     const open = new FunctionTool({ name: "open_evidence", description: "Open one evidence id so it can be cited.", parameters: z.object({ id: z.string() }),
       execute: async ({ id }) => { const e = tools.open(id); trace.push(`open_evidence(${id}) -> ${e ? "ok" : "unknown"}`); return e ? { id, title: e.title, text: tools.readFull(id) } : { error: "unknown id" }; } });
     const agent = new LlmAgent({ name: "miku", model: MODEL, instruction: INSTR, tools: [search, open] });

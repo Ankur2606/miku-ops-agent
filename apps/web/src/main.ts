@@ -1,5 +1,5 @@
 import "./style.css";
-import { Orchestrator } from "../../../packages/harness/src/orchestrator.ts";
+import { Orchestrator, refusalText } from "../../../packages/harness/src/orchestrator.ts";
 import { ToolBox } from "../../../packages/harness/src/tools.ts";
 import { memoryCorpus } from "../../../packages/harness/src/corpus-source.ts";
 import type { Evidence } from "../../../packages/harness/src/types.ts";
@@ -214,11 +214,20 @@ function renderApp(): void {
   }
   // Browser Live path: tool calls run server side as ADK FunctionTools (/api/live-tool). Falls back to local tools on any failure.
   let remoteFails = 0;
-  const warmRemote = (): void => { fetch("/api/live-tool", { cache: "no-store" }).catch(() => undefined); };
+  const warmRemote = (): void => { fetch(localStorage.getItem("miku.remoteTools") === "1" ? "/api/live-tool" : "/api/adk", { cache: "no-store" }).catch(() => undefined); };
   warmRemote();
   function wireRemote(l: LiveClient): void {
     warmRemote();
-    if (localStorage.getItem("miku.remoteTools") === "0") return;
+    l.askAgent = async (question) => {
+      try {
+        const r = await fetch("/api/adk", { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(20000), body: JSON.stringify({ question }) });
+        if (!r.ok) return null;
+        const j = await r.json();
+        if (j.defer) return { refused: "defer" };
+        return { text: j.text, citations: j.citations, handoff: j.handoff, summary: j.summary, refused: j.refused };
+      } catch { return null; }
+    };
+    if (localStorage.getItem("miku.remoteTools") !== "1") return; // opt in strict mode: every tool call on the server, state signed
     l.remote = async (name, args, state) => {
       if (remoteFails >= 5) return null;
       const r = await fetch("/api/live-tool", { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(1500),
@@ -286,13 +295,16 @@ function renderApp(): void {
     awaitingConfirm = null;
     stateEl.textContent = "RETRIEVE";
     const typing = msg("miku typing", "miku soch raha hai…");
-    if (/engine=adk/.test(location.hash) || localStorage.getItem("miku.engine") === "adk") {
+    if (orch.isHandedOff) { typing.parentElement!.remove(); msg("miku", refusalText("done", text)); return; }
+    if (localStorage.getItem("miku.engine") !== "local") {
       try {
-        const r = await fetch("/api/adk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: text }), signal: AbortSignal.timeout(55000) });
+        const r = await fetch("/api/adk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: text }), signal: AbortSignal.timeout(8000) });
         if (!r.ok) throw new Error("adk " + r.status);
-        const j = await r.json(); typing.parentElement!.remove();
+        const j = await r.json();
+        if (j.defer) throw new Error("deferred to local harness");
+        typing.parentElement!.remove();
         if (j.decision) feed.insertAdjacentHTML("beforeend", `<div class="note route">Router · ${esc(String(j.decision.route).replaceAll("_", " "))} · injection ${Math.round(j.decision.injection * 100)}% · google adk (server) · ${j.ms} ms</div>`);
-        if (j.handoff) { handoffCard(j.summary); return; }
+        if (j.handoff) { orch.markHandedOff(); handoffCard(j.summary); return; }
         const b = msg("miku", j.text);
         if (j.citations?.length) { const wrap = document.createElement("div"); wrap.className = "evs"; wrap.innerHTML = `<div class="evh">Verified evidence · ${j.citations.length} opened</div>`; for (const c of j.citations) { const ev = tools.byId(c); if (ev) wrap.appendChild(evidenceCard(ev, c)); } b.parentElement!.appendChild(wrap); }
         stateEl.textContent = "DONE"; $("lat").textContent = `${(j.ms / 1000).toFixed(2)}s`; speak(j.text); return;
