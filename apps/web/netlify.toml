@@ -1,0 +1,24 @@
+[build]
+  publish = "dist"
+[functions]
+  directory = "netlify/functions"
+[[redirects]]
+  from = "/gemini-api/*"
+  to = "/.netlify/functions/gemini/:splat"
+  status = 200
+[[redirects]]
+  from = "/api/live-token"
+  to = "/.netlify/functions/live-token"
+  status = 200
+[[redirects]]
+  from = "/api/jev"
+  to = "/.netlify/functions/jev"
+  status = 200
+[[redirects]]
+  from = "/api/graph"
+  to = "/.netlify/functions/graph"
+  status = 200
+[[redirects]]
+  from = "/api/lk-token"
+  to = "/.netlify/functions/lk-token"
+  status = 200

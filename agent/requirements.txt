@@ -1,0 +1,5 @@
+# google-adk pins opentelemetry <=1.42 while livekit-agents needs 1.45. They work together
+# at runtime (tested); install adk first, then livekit, and accept the pip warning.
+livekit-agents==1.9.1
+livekit-plugins-google
+google-adk==2.11.0

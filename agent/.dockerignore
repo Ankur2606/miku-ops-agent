@@ -1,0 +1,5 @@
+__pycache__
+*.log
+lk_smoke.py
+.env*
+livekit.toml.bak

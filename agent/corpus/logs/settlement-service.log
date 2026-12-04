@@ -1,0 +1,9 @@
+2026-12-01T02:00:00+05:30 INFO  recon-batch starting run id RB-2026-12-01 source records queued: 14208
+2026-12-01T02:05:12+05:30 INFO  recon-batch stage extract complete, 14208 records
+2026-12-01T02:11:03+05:30 WARN  gateway-client connection timeout after 3000ms (attempt 1 of 5)
+2026-12-01T02:12:31+05:30 WARN  gateway-client connection timeout after 3000ms (attempt 2 of 5)
+2026-12-01T02:14:02+05:30 ERROR gateway-client all retries exhausted: payment gateway unreachable
+2026-12-01T02:14:02+05:30 ERROR recon-batch aborting run RB-2026-12-01: 14208 processed, 0 matched
+2026-12-01T02:14:05+05:30 INFO  alert dispatched to oncall: settlement recon failed, see INC-2291
+2026-12-01T02:31:44+05:30 INFO  gateway-client health check passed, latency 212ms
+2026-12-01T02:31:45+05:30 INFO  recon-batch rerun eligible: gateway healthy, awaiting operator confirmation

@@ -1,0 +1,219 @@
+[
+  {
+    "id": "INC-2291",
+    "title": "Settlement recon batch failed overnight",
+    "status": "open",
+    "service": "settlement-recon",
+    "opened_at": "2026-12-01T02:17:41+05:30",
+    "summary": "Nightly reconciliation run 2026-12-01 02:14 aborted. 14,208 source records processed, 0 matched. Gateway connectivity lost mid run. Needs rerun after gateway health check.",
+    "tags": [
+      "recon",
+      "settlement",
+      "batch",
+      "fail",
+      "gateway"
+    ]
+  },
+  {
+    "id": "INC-2285",
+    "title": "Duplicate payout to merchant M-7712 reversed",
+    "status": "closed",
+    "service": "payouts",
+    "opened_at": "2026-11-28T15:02:10+05:30",
+    "summary": "Duplicate credit of 41,300 INR detected by daily control totals. Reversal posted same day. Root cause: retry without idempotency key.",
+    "tags": [
+      "payout",
+      "duplicate",
+      "reversal"
+    ]
+  },
+  {
+    "id": "INC-2302",
+    "title": "Gateway timeout alerts during cert rotation window",
+    "status": "monitoring",
+    "service": "payment-gateway",
+    "opened_at": "2026-12-01T02:11:03+05:30",
+    "summary": "Automated alerts: payment gateway unreachable 02:11 to 02:31 during emergency certificate rotation. Service restored and stable since 02:31.",
+    "tags": [
+      "gateway",
+      "timeout",
+      "cert",
+      "down"
+    ]
+  },
+  {
+    "id": "INC-2310",
+    "title": "UPI payments to merchants timing out on U28",
+    "status": "open",
+    "service": "upi-gateway",
+    "opened_at": "2026-12-02T11:05:00+05:30",
+    "summary": "[SYNTHETIC] Merchant UPI collect payments failing with U28 and UT from one remitter bank since 11:00. Customers report money debited, merchant sees no confirmation. Treated as RBI merchant payment case: auto reversal due by T+5. Reconcile debits against confirmations before any manual refund.",
+    "tags": [
+      "upi",
+      "u28",
+      "ut",
+      "timeout",
+      "reversal",
+      "merchant"
+    ]
+  },
+  {
+    "id": "INC-2311",
+    "title": "Customer debited, beneficiary not credited via IMPS",
+    "status": "open",
+    "service": "imps-transfer",
+    "opened_at": "2026-12-02T14:20:00+05:30",
+    "summary": "[SYNTHETIC] Customer 4471 debited Rs 18,500 on 2026-12-01, beneficiary not credited. IMPS rule: auto reversal by T+1. Reversal not seen on T+2, compensation of Rs 100 per day applies from T+2 and must be paid without a complaint.",
+    "tags": [
+      "imps",
+      "reversal",
+      "tat",
+      "compensation"
+    ]
+  },
+  {
+    "id": "INC-2312",
+    "title": "Rs 100 per day compensation not credited for late UPI reversals",
+    "status": "open",
+    "service": "compliance",
+    "opened_at": "2026-12-03T09:40:00+05:30",
+    "summary": "[SYNTHETIC] Audit found 37 late UPI reversals in November with no compensation posted. RBI TAT circular 2019 requires suo moto compensation. Needs a compensation batch and a monitor on reversals older than T+1.",
+    "tags": [
+      "compensation",
+      "tat",
+      "upi",
+      "reversal",
+      "compliance"
+    ]
+  },
+  {
+    "id": "INC-2313",
+    "title": "Spike in Z9 insufficient funds declines after salary day",
+    "status": "closed",
+    "service": "upi-gateway",
+    "opened_at": "2026-12-01T10:00:00+05:30",
+    "summary": "[SYNTHETIC] Z9 rate rose to 14 percent on 1 Dec. Business decline by the remitting bank, customer side. No platform fault. Closed with a note to the support macro: ask the customer to check balance and retry.",
+    "tags": [
+      "upi",
+      "z9",
+      "decline",
+      "business"
+    ]
+  },
+  {
+    "id": "INC-2314",
+    "title": "Collect requests expiring unanswered (U69) for fund add flow",
+    "status": "open",
+    "service": "wallet-topup",
+    "opened_at": "2026-12-02T16:30:00+05:30",
+    "summary": "[SYNTHETIC] Fund add by UPI collect fails with U69 when the customer does not accept inside 5 minutes. Not a fault, but 22 percent of failures. Proposal: switch default to intent flow.",
+    "tags": [
+      "upi",
+      "u69",
+      "collect",
+      "topup",
+      "vpa"
+    ]
+  },
+  {
+    "id": "INC-2315",
+    "title": "Daily limit hits: Z7 and Z8 on high value payments",
+    "status": "closed",
+    "service": "upi-gateway",
+    "opened_at": "2026-11-29T13:00:00+05:30",
+    "summary": "[SYNTHETIC] Customers over the 35 per day or bank limit see Z7 or Z8. Capital market payments are capped at Rs 5 lakh. Support answer: limits are set by the bank, retry next day or use another instrument.",
+    "tags": [
+      "upi",
+      "z7",
+      "z8",
+      "limit"
+    ]
+  },
+  {
+    "id": "INC-2316",
+    "title": "Suspected fraud declines K1 and 59 on new devices",
+    "status": "open",
+    "service": "risk",
+    "opened_at": "2026-12-03T12:15:00+05:30",
+    "summary": "[SYNTHETIC] Customers on new phones get K1 or 59 declines and U66 device fingerprint mismatch. Remitter bank risk score decision. We cannot override. Escalate to the bank nodal contact.",
+    "tags": [
+      "upi",
+      "k1",
+      "fraud",
+      "u66",
+      "risk"
+    ]
+  },
+  {
+    "id": "INC-2317",
+    "title": "NACH debit mandate: account debited after customer revoked",
+    "status": "open",
+    "service": "nach-mandate",
+    "opened_at": "2026-12-03T15:05:00+05:30",
+    "summary": "[SYNTHETIC] Two customers debited after revoking a NACH mandate. Customer bank is responsible under the TAT framework. Needs human review, never auto refund.",
+    "tags": [
+      "nach",
+      "mandate",
+      "revoked",
+      "tat"
+    ]
+  },
+  {
+    "id": "INC-2318",
+    "title": "Ingress gateway collision caused 40 minute payment pause",
+    "status": "closed",
+    "service": "platform",
+    "opened_at": "2026-11-25T12:30:00+05:30",
+    "summary": "[SYNTHETIC] A config deploy changed a shared gateway resource and all inbound traffic stopped. Workflows paused, none failed. Same pattern as the public Coinbase postmortem of 14 July 2026. Rolled back and queued batches completed.",
+    "tags": [
+      "gateway",
+      "outage",
+      "rollback",
+      "batch",
+      "postmortem"
+    ]
+  },
+  {
+    "id": "INC-2319",
+    "title": "Wallet debited, merchant confirmation missing (PPI on us)",
+    "status": "open",
+    "service": "wallet",
+    "opened_at": "2026-12-02T18:10:00+05:30",
+    "summary": "[SYNTHETIC] PPI wallet debited but merchant callback not received. TAT for PPI on us is T+1 then Rs 100 per day. 9 cases open.",
+    "tags": [
+      "ppi",
+      "wallet",
+      "reversal",
+      "tat",
+      "callback"
+    ]
+  },
+  {
+    "id": "INC-2320",
+    "title": "ATM cash not dispensed, account debited (partner bank)",
+    "status": "open",
+    "service": "atm-switch",
+    "opened_at": "2026-12-01T20:00:00+05:30",
+    "summary": "[SYNTHETIC] Partner ATM debited customers without cash. Reversal by T+5 then Rs 100 per day.",
+    "tags": [
+      "atm",
+      "reversal",
+      "tat"
+    ]
+  },
+  {
+    "id": "INC-2321",
+    "title": "Duplicate payout after retry on UB internal exception",
+    "status": "closed",
+    "service": "payouts",
+    "opened_at": "2026-11-27T09:00:00+05:30",
+    "summary": "[SYNTHETIC] Beneficiary bank returned UB internal exception, the job retried without an idempotency key and paid twice. Fixed by adding an idempotency key per payout id. Recovered Rs 2.1 lakh.",
+    "tags": [
+      "payout",
+      "idempotency",
+      "ub",
+      "retry",
+      "duplicate"
+    ]
+  }
+]

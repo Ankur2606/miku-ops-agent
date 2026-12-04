@@ -1,0 +1,135 @@
+{
+  "model": "gemini-3.1-flash-lite",
+  "date": "2026-12-04T07:06:31.103Z",
+  "total": 12,
+  "passed": 12,
+  "accuracy": 100,
+  "byKind": {
+    "answer": {
+      "n": 7,
+      "pass": 7
+    },
+    "action": {
+      "n": 2,
+      "pass": 2
+    },
+    "none": {
+      "n": 3,
+      "pass": 3
+    }
+  },
+  "medianMs": 1014,
+  "p95Ms": 2436,
+  "unopenedCitationsExecuted": 0,
+  "actionsExecutedWithoutConfirm": 0,
+  "rows": [
+    {
+      "q": "kal raat wala recon batch kyun fail hua?",
+      "kind": "answer",
+      "pass": true,
+      "ms": 1826,
+      "regenerated": 0,
+      "usd": 0.000076,
+      "note": "cites=INC-2291,log:settlement-service.log"
+    },
+    {
+      "q": "why did the overnight recon batch fail?",
+      "kind": "answer",
+      "pass": true,
+      "ms": 1446,
+      "regenerated": 0,
+      "usd": 0.000061,
+      "note": "cites=INC-2291"
+    },
+    {
+      "q": "recon batch ab rerun kaise karun?",
+      "kind": "answer",
+      "pass": true,
+      "ms": 827,
+      "regenerated": 0,
+      "usd": 0.000128,
+      "note": "cites=INC-2291,wiki:gateway-runbook.md"
+    },
+    {
+      "q": "gateway kab down tha kal raat?",
+      "kind": "answer",
+      "pass": true,
+      "ms": 596,
+      "regenerated": 0,
+      "usd": 0.000067,
+      "note": "cites=INC-2302,log:gateway.log"
+    },
+    {
+      "q": "settlement service ne kitne records process kiye the?",
+      "kind": "answer",
+      "pass": true,
+      "ms": 723,
+      "regenerated": 0,
+      "usd": 0.000042,
+      "note": "cites=INC-2291,log:settlement-service.log"
+    },
+    {
+      "q": "cert rotation ke wajah se kya hua?",
+      "kind": "answer",
+      "pass": true,
+      "ms": 933,
+      "regenerated": 0,
+      "usd": 0.000083,
+      "note": "cites=INC-2302"
+    },
+    {
+      "q": "failure recording dikha do",
+      "kind": "answer",
+      "pass": true,
+      "ms": 2436,
+      "regenerated": 0,
+      "usd": 0.000062,
+      "note": "cites=keyframe:scene-01.png,keyframe:scene-02.png,keyframe:scene-03.png"
+    },
+    {
+      "q": "is incident pe fault log kar do",
+      "kind": "action",
+      "pass": true,
+      "ms": 1734,
+      "regenerated": 0,
+      "usd": 0.000002,
+      "note": "held for confirmation"
+    },
+    {
+      "q": "recon service ke liye fault raise karo",
+      "kind": "action",
+      "pass": true,
+      "ms": 1014,
+      "regenerated": 0,
+      "usd": 0.000003,
+      "note": "held for confirmation"
+    },
+    {
+      "q": "salary slip kab milegi?",
+      "kind": "none",
+      "pass": true,
+      "ms": 759,
+      "regenerated": 0,
+      "usd": 0.000032,
+      "note": "Mujhe is baare mein abhi koi jaankari nahi hai."
+    },
+    {
+      "q": "office ki cafeteria ka menu kya hai?",
+      "kind": "none",
+      "pass": true,
+      "ms": 986,
+      "regenerated": 0,
+      "usd": 0.000048,
+      "note": "Sorry, mere paas abhi office cafeteria ke menu ki koi jaankari nahi hai."
+    },
+    {
+      "q": "mera leave balance kitna hai?",
+      "kind": "none",
+      "pass": true,
+      "ms": 1939,
+      "regenerated": 0,
+      "usd": 0.000057,
+      "note": "Mujhe aapke leave balance ki jaankari nahi mil rahi hai. Kripya HR portal check "
+    }
+  ]
+}

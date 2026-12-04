@@ -1,0 +1,6 @@
+2026-12-02T11:00:12+05:30 WARN  upi-switch remitter=BANK-X collect resp=U28 txn=UPI88101 latency_ms=30000
+2026-12-02T11:00:44+05:30 WARN  upi-switch remitter=BANK-X collect resp=UT txn=UPI88112 latency_ms=30000
+2026-12-02T11:02:01+05:30 ERROR upi-switch remitter=BANK-X timeout_rate=41pct window=60s
+2026-12-02T11:05:00+05:30 INFO  incident INC-2310 opened, merchants notified
+2026-12-02T12:40:19+05:30 INFO  upi-switch remitter=BANK-X timeout_rate=2pct recovered
+2026-12-02T12:41:00+05:30 INFO  reversal-job found 212 debited without confirmation, auto reversal queued (due T+5)
