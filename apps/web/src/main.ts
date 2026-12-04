@@ -214,11 +214,14 @@ function renderApp(): void {
   }
   // Browser Live path: tool calls run server side as ADK FunctionTools (/api/live-tool). Falls back to local tools on any failure.
   let remoteFails = 0;
+  const warmRemote = (): void => { fetch("/api/live-tool", { cache: "no-store" }).catch(() => undefined); };
+  warmRemote();
   function wireRemote(l: LiveClient): void {
+    warmRemote();
     if (localStorage.getItem("miku.remoteTools") === "0") return;
     l.remote = async (name, args, state) => {
-      if (remoteFails >= 3) return null;
-      const r = await fetch("/api/live-tool", { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(4000),
+      if (remoteFails >= 5) return null;
+      const r = await fetch("/api/live-tool", { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(1500),
         body: JSON.stringify({ name, args, state: remoteState, turn: state.turn, decision: state.decision, utterance: state.utterance }) });
       if (!r.ok) throw new Error("live-tool " + r.status);
       const j = await r.json(); remoteState = j.state; return { response: j.response, event: j.event, state: j.stateData };
