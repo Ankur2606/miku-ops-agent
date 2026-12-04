@@ -11,7 +11,8 @@ import { corpusData } from "../../src/corpus-data.ts";
 // miku on Google ADK (JS), server side. One stateless run per request:
 // Decisions API router -> ADK LlmAgent with search_evidence / open_evidence tools -> citation gate (two strikes).
 // Sync Netlify functions are capped at 60 s, so the whole run has a 50 s budget.
-const MODEL = "gemini-3.1-flash-lite";
+let primaryDownUntil = 0; // warm instance memory: skip a model that just returned 429
+const MODEL = "gemini-3.1-flash-lite", FALLBACK = "gemini-2.5-flash";
 const INSTR = `You are miku, an operations assistant. Answer only from evidence returned by your tools.
 For every question: call search_evidence once (it returns the top hits already opened with their text; call it again with different words only if nothing relevant came back; use open_evidence only for an id you saw elsewhere), then reply in exactly this format:
 ANSWER: <short answer in the user's language, Hinglish stays Hinglish, Spanish stays Spanish>
@@ -45,25 +46,42 @@ export default async (req) => {
         return { opened_hits: hs.map((h) => { tools.open(h.id); return { id: h.id, title: h.title, text: (tools.readFull(h.id) ?? h.snippet).slice(0, 1400) }; }) }; } });
     const open = new FunctionTool({ name: "open_evidence", description: "Open one evidence id so it can be cited.", parameters: z.object({ id: z.string() }),
       execute: async ({ id }) => { const e = tools.open(id); trace.push(`open_evidence(${id}) -> ${e ? "ok" : "unknown"}`); return e ? { id, title: e.title, text: tools.readFull(id) } : { error: "unknown id" }; } });
-    const agent = new LlmAgent({ name: "miku", model: MODEL, instruction: INSTR, tools: [search, open] });
-    const runner = new InMemoryRunner({ agent, appName: "miku-web" });
-    const session = await runner.sessionService.createSession({ appName: "miku-web", userId: "web" });
+    // Free tier quota is per model (500 requests a day on flash lite). On a 429 the run moves to the fallback model.
+    let runner, session, quota = false, usedModel = MODEL;
+    const build = async (m) => { usedModel = m; runner = new InMemoryRunner({ agent: new LlmAgent({ name: "miku", model: m, instruction: INSTR, tools: [search, open] }), appName: "miku-web" }); session = await runner.sessionService.createSession({ appName: "miku-web", userId: "web" }); };
+    await build(Date.now() < primaryDownUntil ? FALLBACK : MODEL);
     const strikes = new StrikeCounter(2);
     let msg = q, regenerated = 0;
     for (;;) {
       if (Date.now() > deadline) return json({ error: "timeout", trace, ms: Date.now() - t0 }, 504);
       let finalText = "";
-      for await (const ev of runner.runAsync({ userId: "web", sessionId: session.id, newMessage: { role: "user", parts: [{ text: msg }] } })) {
-        if (isFinalResponse(ev)) finalText = stringifyContent(ev);
-        if (Date.now() > deadline) break;
-      }
+      // Each Gemini/ADK attempt gets 12 s. One retry on a stall, then hand back to the local harness.
+      const attempt = async () => {
+        const it = runner.runAsync({ userId: "web", sessionId: session.id, newMessage: { role: "user", parts: [{ text: msg }] } })[Symbol.asyncIterator]();
+        let out = "";
+        const stop = Date.now() + 12000;
+        for (;;) {
+          const left = stop - Date.now();
+          if (left <= 0) { it.return?.(); return null; }
+          let timer; const r = await Promise.race([it.next(), new Promise((res) => { timer = setTimeout(() => res("timeout"), left); })]); clearTimeout(timer);
+          if (r === "timeout") { it.return?.().catch?.(() => {}); return null; }
+          if (r.done) { if (!out) return null; return out; }
+          if (String(r.value?.errorCode) === "429") quota = true;
+          if (r.value?.errorCode || r.value?.errorMessage) trace.push("model error " + String(r.value.errorCode || "") + " " + String(r.value.errorMessage || "").slice(0, 60));
+          if (isFinalResponse(r.value)) out = stringifyContent(r.value);
+        }
+      };
+      let got = await attempt();
+      if (got === null) { if (usedModel === MODEL) { if (quota) primaryDownUntil = Date.now() + 600000; trace.push((quota ? "429" : "stall") + " on " + MODEL + ", falling back to " + FALLBACK); await build(FALLBACK); } trace.push("gemini stall or empty, retrying once"); await new Promise((r) => setTimeout(r, 1500)); got = await attempt(); }
+      if (got === null) return json({ defer: "local", reason: "gemini_timeout", decision, trace, ms: Date.now() - t0 });
+      finalText = got;
       const a = /ANSWER:\s*([\s\S]*?)(?:\n\s*CITATIONS:\s*([^\n]*))?$/i.exec(finalText.trim());
       const text = (a?.[1] ?? finalText).trim();
       const cites = (a?.[2] ?? "").split(",").map((s) => s.trim()).filter((s) => s && s.toLowerCase() !== "none");
       const ans = { text, citations: cites };
       const chk = verifyCitations(ans, tools.openedEvidence());
       const uncited = requiresCitation(ans, tools.openedEvidence());
-      if (text && chk.ok && !uncited) return json({ engine: "google-adk-js", text, citations: cites, regenerated, decision, trace, ms: Date.now() - t0 });
+      if (text && chk.ok && !uncited) return json({ engine: "google-adk-js", model: usedModel, text, citations: cites, regenerated, decision, trace, ms: Date.now() - t0 });
       const why = uncited ? "answer cites no opened evidence" : `citations not opened: ${[...chk.unopened, ...chk.unknown].join(", ")}`;
       trace.push("gate rejected: " + why);
       if (strikes.strike()) return json({ engine: "google-adk-js", handoff: true, text: null, summary: `Human handoff after 2 rejected answers. User asked: ${q}. Reasons: ${why}`, decision, trace, ms: Date.now() - t0 });

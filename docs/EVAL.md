@@ -16,3 +16,12 @@ Reading the 5 misses of the live run: 3 are false refusals by the Decisions API 
 Voice: barge in was tested with synthetic speech on both the Gemini Live WebSocket and the hosted LiveKit agent (agent audio stopped about 0.3 s and 0.9 s after speech began). Not tested with a human voice on real speakers or a phone line.
 
 Run: `cd packages/harness && npx tsx eval/retrieval-eval.ts`. The live evals need `GEMINI_API_KEY` and are paced to stay under free tier limits.
+
+## Server side ADK eval (not a benchmark)
+
+Same 66 hand written questions and scoring, sent to the deployed `/api/adk` (Google ADK JS, Decisions router, citation gate). One run each on a free Gemini key, so results move with quota and load.
+
+First run (gemini-3.1-flash-lite, no function level timeout): 48/66 overall. Answerable 34/50, off topic 7/8, injection 7/8. Median 4.6 s, p95 30 s. 11 of 66 were HTTP 502/504 stalls at about 30 s, 7 were quality misses (4 no gold cited, 3 router false refusals). Excluding the 11 errors: 48/55.
+In browser local harness for comparison: 61/66, median 1.1 s, p95 4.7 s.
+
+Findings that changed the code: ADK calls now have a 12 s timeout with one retry, then return `defer: local` so the browser uses the local harness. The free tier allows 500 requests a day per model, which our eval used up for gemini-3.1-flash-lite, so a 429 now falls back to gemini-2.5-flash. Typed text defaults to the local harness. "Deep answer" turns ADK on.

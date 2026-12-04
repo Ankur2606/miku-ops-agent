@@ -96,6 +96,7 @@ function renderApp(): void {
           <button class="send act" id="sendBtn" type="submit" aria-label="Send" hidden>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
           </button>
+          <button type="button" id="deepBtn" class="deep" aria-pressed="false" title="Answer with the server side Google ADK agent. Slower, shows the router and verified evidence.">Deep answer</button>
           <button type="button" id="lkBtn" class="ghost" hidden title="Talk to the hosted ADK agent over LiveKit">LiveKit call</button>
         </form>
       </section>
@@ -296,9 +297,9 @@ function renderApp(): void {
     stateEl.textContent = "RETRIEVE";
     const typing = msg("miku typing", "miku soch raha hai…");
     if (orch.isHandedOff) { typing.parentElement!.remove(); msg("miku", refusalText("done", text)); return; }
-    if (localStorage.getItem("miku.engine") !== "local") {
+    if (localStorage.getItem("miku.engine") === "adk") {
       try {
-        const r = await fetch("/api/adk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: text }), signal: AbortSignal.timeout(8000) });
+        const r = await fetch("/api/adk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: text }), signal: AbortSignal.timeout(32000) });
         if (!r.ok) throw new Error("adk " + r.status);
         const j = await r.json();
         if (j.defer) throw new Error("deferred to local harness");
@@ -509,6 +510,10 @@ function renderApp(): void {
   const dict = $<HTMLButtonElement>("dict"), sendBtn = $("sendBtn");
   const syncAct = (): void => { const has = typed.value.trim().length > 0; sendBtn.hidden = !has; mic.hidden = has; };
   typed.addEventListener("input", syncAct);
+  const deepBtn = $("deepBtn");
+  const syncDeep = (): void => { const on = localStorage.getItem("miku.engine") === "adk"; deepBtn.setAttribute("aria-pressed", String(on)); deepBtn.classList.toggle("on", on); };
+  deepBtn.addEventListener("click", () => { localStorage.setItem("miku.engine", localStorage.getItem("miku.engine") === "adk" ? "local" : "adk"); syncDeep(); });
+  syncDeep();
   const gem = choice.mode === "gemini" && !!getKey();
   if (SR) {
     const rec = new SR(); rec.lang = "hi-IN"; rec.interimResults = true; rec.continuous = false;
