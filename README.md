@@ -38,6 +38,8 @@ Neo4j Aura: knowledge graph + audit nodes
 
 Optional ADK in the browser stack: `POST /api/adk` (Netlify Function, `@google/adk` 2.5.0) runs the Decisions router, an ADK LlmAgent with search_evidence and open_evidence tools, and the citation gate with two strikes, stateless per request, 50 s budget under Netlify's 60 s limit. Enable in the UI with `localStorage.setItem("miku.engine","adk")`. Default stays the in browser harness; the ADK path falls back to it on any error. Text only, no audio: Netlify Functions cannot hold a WebSocket, so browser voice still talks to Gemini Live directly.
 
+Browser voice tools: the Gemini Live model still runs in the browser (ephemeral token), but each tool call is POSTed to `/api/live-tool`, which runs it as a Google ADK `FunctionTool` behind the router gate and the citation gate. Turn state travels as an HMAC signed blob, so the client cannot forge opened evidence. Any failure or a 4 s timeout falls back to the same tools in the browser; `localStorage.miku.remoteTools = "0"` turns it off. The Live model orchestration itself is not an ADK Runner.
+
 Neo4j holds 116 MikuNode nodes (15 tickets, 3 logs, 7 docs, 3 keyframes, 88 concepts) and 189 MENTIONS edges. Check it any time with `GET /api/health`, which reports configuration and live Neo4j counts without exposing secrets.
 
 After a human handoff the chat closes with a summary card and a "Start new chat" button. Replies match the language of the user's last message (Hinglish, Hindi, English, Spanish for fixed messages).

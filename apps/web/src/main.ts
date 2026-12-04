@@ -212,6 +212,20 @@ function renderApp(): void {
     const re = (): void => { typed.disabled = false; typed.placeholder = "Poochho: kal raat wala recon batch kyun fail hua?"; };
     d.querySelector(".newchat")!.addEventListener("click", re);
   }
+  // Browser Live path: tool calls run server side as ADK FunctionTools (/api/live-tool). Falls back to local tools on any failure.
+  let remoteFails = 0;
+  function wireRemote(l: LiveClient): void {
+    if (localStorage.getItem("miku.remoteTools") === "0") return;
+    l.remote = async (name, args, state) => {
+      if (remoteFails >= 3) return null;
+      const r = await fetch("/api/live-tool", { method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(4000),
+        body: JSON.stringify({ name, args, state: remoteState, turn: state.turn, decision: state.decision, utterance: state.utterance }) });
+      if (!r.ok) throw new Error("live-tool " + r.status);
+      const j = await r.json(); remoteState = j.state; return { response: j.response, event: j.event, state: j.stateData };
+    };
+    l.onRemote = (ok) => { remoteFails = ok ? 0 : remoteFails + 1; const v = $("vrt"); if (!v.hidden) v.dataset.tools = ok ? "adk" : "local"; };
+  }
+  let remoteState = "";
   function msg(cls: string, text: string): HTMLDivElement {
     const d = document.createElement("div");
     d.className = `msg ${cls}`;
@@ -452,13 +466,13 @@ function renderApp(): void {
     try {
       const tok = await hostedToken();
       if (tok) {
-        live = new LiveClient({ accessToken: tok, model }, handler, hooks); live.decider = makeDecider();
+        live = new LiveClient({ accessToken: tok, model }, handler, hooks); live.decider = makeDecider(); wireRemote(live);
         try { await live.connect(); }
         catch (e) {
           if (!own) throw e;
-          live?.close(); live = new LiveClient({ apiKey: own, model }, handler, hooks); live.decider = makeDecider(); await live.connect();
+          live?.close(); live = new LiveClient({ apiKey: own, model }, handler, hooks); live.decider = makeDecider(); wireRemote(live); await live.connect();
         }
-      } else if (own) { live = new LiveClient({ apiKey: own, model }, handler, hooks); live.decider = makeDecider(); await live.connect(); }
+      } else if (own) { live = new LiveClient({ apiKey: own, model }, handler, hooks); live.decider = makeDecider(); wireRemote(live); await live.connect(); }
       else throw new Error("Hosted voice is rate limited right now. Add your own free Gemini key in Settings.");
       await player.resume();
       stopMic = await startMic((pcm) => { if (!muted) live?.sendAudio(pcm); }, (rms) => orbEl.style.setProperty("--lvl", String(Math.min(1, rms * 9))));

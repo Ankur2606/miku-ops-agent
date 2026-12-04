@@ -53,6 +53,8 @@ export type LiveEvent =
   | { type: "action"; summary: string; params: Record<string, string> }
   | { type: "none" };
 
+export interface LiveState { turn: number; opened: string[]; strikes: number; regenerated: number; rejections: string[]; utterance: string; decision: { route: string; injection: number } | null }
+
 export class LiveToolHandler {
   private strikes = new StrikeCounter(2);
   private regenerated = 0;
@@ -64,13 +66,24 @@ export class LiveToolHandler {
   constructor(tools: ToolBox) { this.tools = tools; }
 
   // A new user turn clears what was opened, so stale evidence cannot be cited.
+  turn = 0;
   newTurn(utterance: string): void {
+    this.turn += 1;
     this.tools.resetOpened();
     this.strikes = new StrikeCounter(2);
     this.regenerated = 0;
     this.rejections = [];
     this.userUtterance = utterance;
     this.decision = null;
+  }
+
+  exportState(): LiveState {
+    return { turn: this.turn, opened: this.tools.openedEvidence().map((e) => e.id), strikes: this.strikes.count, regenerated: this.regenerated, rejections: this.rejections, utterance: this.userUtterance, decision: this.decision };
+  }
+  importState(s: LiveState): void {
+    this.turn = s.turn; this.tools.markOpened(s.opened); this.strikes = new StrikeCounter(2);
+    for (let i = 0; i < s.strikes; i++) this.strikes.strike();
+    this.regenerated = s.regenerated; this.rejections = [...s.rejections]; this.userUtterance = s.utterance; this.decision = s.decision;
   }
 
   // Router verdict for the current user turn (Decisions API). Enforced in code, so the Live model cannot skip it.

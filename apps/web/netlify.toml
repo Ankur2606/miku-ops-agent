@@ -31,3 +31,7 @@
   from = "/api/adk"
   to = "/.netlify/functions/adk"
   status = 200
+[[redirects]]
+  from = "/api/live-tool"
+  to = "/.netlify/functions/live-tool"
+  status = 200

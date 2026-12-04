@@ -1,5 +1,5 @@
 import type { DecisionModel } from "./decision.ts";
-import { LiveToolHandler, LIVE_SYSTEM, LIVE_TOOL_DECLARATIONS, type LiveEvent } from "./live-tools.ts";
+import { LiveToolHandler, LIVE_SYSTEM, LIVE_TOOL_DECLARATIONS, type LiveEvent, type LiveState } from "./live-tools.ts";
 
 // Gemini Live API client over the documented raw WebSocket protocol
 // (BidiGenerateContent). Works with the browser or Node 22 global WebSocket.
@@ -43,6 +43,9 @@ export class LiveClient {
   private readonly handler: LiveToolHandler;
   private readonly hooks: LiveHooks;
   decider: DecisionModel | null = null;
+  // Optional server side tool execution (ADK FunctionTools behind /api/live-tool). Null result means fall back to local.
+  remote: ((name: string, args: Record<string, unknown>, state: LiveState) => Promise<{ response: Record<string, unknown>; event: LiveEvent; state: LiveState } | null>) | null = null;
+  onRemote: ((ok: boolean) => void) | null = null;
   private decisionFor: Promise<void> | null = null;
   firstAudioAt: number | null = null;
   lastInputAt = 0;
@@ -131,12 +134,21 @@ export class LiveClient {
       })();
     }
     if (this.decisionFor) await this.decisionFor;
-    const responses = calls.map((fc: any) => {
+    const responses: Array<{ id: string; name: string; response: Record<string, unknown> }> = [];
+    for (const fc of calls as any[]) {
       this.hooks.onToolCall?.(fc.name, fc.args ?? {});
-      const { response, event } = this.handler.handle(fc.name, fc.args ?? {});
-      if (event.type !== "none") this.hooks.onEvent?.(event);
-      return { id: fc.id, name: fc.name, response };
-    });
+      let out: { response: Record<string, unknown>; event: LiveEvent } | null = null;
+      if (this.remote) {
+        try {
+          const r = await this.remote(fc.name, fc.args ?? {}, this.handler.exportState());
+          if (r) { this.handler.importState(r.state); if (r.event.type === "action") this.handler.pendingAction = { summary: r.event.summary, params: r.event.params }; out = r; this.onRemote?.(true); }
+        } catch { out = null; }
+        if (!out) this.onRemote?.(false);
+      }
+      if (!out) out = this.handler.handle(fc.name, fc.args ?? {});
+      if (out.event.type !== "none") this.hooks.onEvent?.(out.event);
+      responses.push({ id: fc.id, name: fc.name, response: out.response });
+    }
     this.ws?.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
   }
 

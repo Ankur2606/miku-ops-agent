@@ -280,6 +280,9 @@ export class ToolBox {
     return faultId;
   }
 
+  // Restore opened state (no audit entry), used when a stateless server replays a turn.
+  markOpened(ids: string[]): void { this.resetOpened(); for (const id of ids) { const e = this.evidence.get(id); if (e) e.opened = true; } }
+
   // Evidence is opened per turn: a new question starts with nothing opened.
   resetOpened(): void {
     for (const e of this.evidence.values()) e.opened = false;
