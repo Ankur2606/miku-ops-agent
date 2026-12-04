@@ -69,6 +69,10 @@ function renderApp(): void {
     <main class="main">
       <header class="top">
         <div><h1>Ask miku</h1><p>Hinglish ya English. Every answer shows the evidence it opened.</p></div>
+        <div class="tgs" role="toolbar" aria-label="Panels">
+          <button type="button" id="tgSide" class="tg on" aria-pressed="true" title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+          <button type="button" id="tgRail" class="tg on" aria-pressed="true" title="Toggle inspector (Ctrl+J)" aria-label="Toggle inspector"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
+        </div>
         <div class="state"><span>Harness state</span><b id="state">LISTEN</b></div>
       </header>
       <section class="chat">
@@ -82,11 +86,16 @@ function renderApp(): void {
           <button data-s="salary slip kab milegi?">Out-of-corpus question</button>
         </div>
         <form class="composer" id="form">
-          <button type="button" id="mic" class="mic" aria-label="Speak">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          <div class="field">
+            <input id="typed" autocomplete="off" enterkeyhint="send" aria-label="Ask miku" placeholder="Poochho: kal raat wala recon batch kyun fail hua?" />
+            <button type="button" id="dict" class="dict" aria-label="Dictate into the text box" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          </div>
+          <button type="button" id="mic" class="mic act" aria-label="Start live voice conversation" title="Live voice">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>
           </button>
-          <input id="typed" autocomplete="off" placeholder="Poochho: kal raat wala recon batch kyun fail hua?" />
-          <button class="send" type="submit">Ask</button>
+          <button class="send act" id="sendBtn" type="submit" aria-label="Send" hidden>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
           <button type="button" id="lkBtn" class="ghost" hidden title="Talk to the hosted ADK agent over LiveKit">LiveKit call</button>
         </form>
       </section>
@@ -298,21 +307,31 @@ function renderApp(): void {
   const livebar = document.createElement("div");
   livebar.className = "voice";
   livebar.dataset.state = "off";
-  livebar.innerHTML = `<div class="orb" id="orb" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="vtxt"><b id="vstate">Voice off</b><span id="liveTxt">Press the mic to talk to miku on the Gemini Live API.</span></div>
-    <b class="vtime" id="vtime"></b><button type="button" class="vend" id="vend" hidden>End</button>`;
-  $("feed").parentElement!.insertBefore(livebar, $("suggest"));
+  livebar.setAttribute("role", "dialog"); livebar.setAttribute("aria-label", "Live voice conversation");
+  livebar.innerHTML = `<div class="vsheet">
+    <div class="vcard"><span class="vdot" aria-hidden="true"></span><div class="vtxt"><b id="vstate">Voice off</b><span id="liveTxt"></span></div><b class="vtime" id="vtime" aria-label="Call length"></b></div>
+    <div class="orbwrap"><div class="orb" id="orb" aria-hidden="true"><i></i><i></i><i></i></div></div>
+    <div class="vcaps" aria-live="polite" aria-atomic="false"><p class="cu" id="capU"></p><p class="cm" id="capM"></p></div>
+    <div class="vbar"><button type="button" class="vbtn" id="vmute" aria-pressed="false" aria-label="Mute microphone"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" class="mm"/><path d="M4 4l16 16" class="ms"/></svg><span>Mute</span></button>
+    <button type="button" class="vend" id="vend" aria-label="Hang up"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Hang up</span></button></div>
+  </div>`;
+  document.body.appendChild(livebar);
   const VLABEL: Record<string, string> = { off: "Voice off", connecting: "Connecting", listening: "Listening", thinking: "Thinking", speaking: "miku is speaking" };
   let vTimer: number | null = null, vStart = 0, speakTimer: number | undefined;
   const setVS = (st: string): void => { livebar.dataset.state = st; $("vstate").textContent = VLABEL[st] ?? st; };
+  let wasOn = false, muted = false;
+  const setMuted = (m: boolean): void => { muted = m; $("vmute").setAttribute("aria-pressed", String(m)); $("vmute").setAttribute("aria-label", m ? "Unmute microphone" : "Mute microphone"); $("vmute").lastElementChild!.textContent = m ? "Unmute" : "Mute"; livebar.classList.toggle("muted", m); lkRoom?.localParticipant.setMicrophoneEnabled(!m).catch(() => {}); };
   const setLive = (on: boolean, txt: string): void => {
     livebar.classList.toggle("on", on); $("liveTxt").textContent = txt; mic.classList.toggle("on", on);
-    $("vend").hidden = !on;
+    if (on) { document.body.classList.add("vlock"); if (!wasOn) $("vend").focus(); } else { document.body.classList.remove("vlock"); setMuted(false); $("capU").textContent = ""; $("capM").textContent = ""; if (wasOn) mic.focus(); }
+    wasOn = on;
     if (on && vTimer === null) { vStart = Date.now(); vTimer = window.setInterval(() => { const t = Math.floor((Date.now() - vStart) / 1000); $("vtime").textContent = `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; }, 1000); }
     if (!on) { if (vTimer !== null) clearInterval(vTimer); vTimer = null; $("vtime").textContent = ""; setVS("off"); }
   };
   const orbEl = $("orb");
   const markSpeaking = (): void => { setVS("speaking"); clearTimeout(speakTimer); speakTimer = window.setTimeout(() => { if (livebar.dataset.state === "speaking") setVS("listening"); }, 500); };
+  $("vmute").addEventListener("click", () => setMuted(!muted));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && livebar.classList.contains("on")) $("vend").click(); });
   $("vend").addEventListener("click", () => { if (lkRoom) void lkRoom.disconnect(); else stopLive(); });
   // Captions: one bubble per turn per speaker, grown as Gemini sends transcription, finalized on turn complete.
   let agentBubble: HTMLDivElement | null = null;
@@ -322,11 +341,13 @@ function renderApp(): void {
   const caption = (role: "user" | "miku", t: string): void => {
     if (role === "user") {
       if (agentBubble) { fin(agentBubble); agentBubble = null; }
-      if (!userBubble) userBubble = msg("user live", clean(t)); else userBubble.textContent = clean(t);
+      if (!userBubble) { userBubble = msg("user live", clean(t)); $("capM").textContent = ""; } else userBubble.textContent = clean(t);
+      $("capU").textContent = clean(t); livebar.dataset.who = "user";
       if (livebar.dataset.state !== "speaking") setVS("listening");
     } else {
       if (userBubble) { fin(userBubble); userBubble = null; }
       if (!agentBubble) agentBubble = msg("miku live", clean(t)); else if (!agentBubble.dataset.approved) agentBubble.textContent = clean(t);
+      $("capM").textContent = clean(t); livebar.dataset.who = "miku";
     }
     feed.scrollTop = feed.scrollHeight;
   };
@@ -399,7 +420,7 @@ function renderApp(): void {
       } else if (own) { live = new LiveClient({ apiKey: own, model }, handler, hooks); live.decider = makeDecider(); await live.connect(); }
       else throw new Error("Hosted voice is rate limited right now. Add your own free Gemini key in Settings.");
       await player.resume();
-      stopMic = await startMic((pcm) => live?.sendAudio(pcm), (rms) => orbEl.style.setProperty("--lvl", String(Math.min(1, rms * 9))));
+      stopMic = await startMic((pcm) => { if (!muted) live?.sendAudio(pcm); }, (rms) => orbEl.style.setProperty("--lvl", String(Math.min(1, rms * 9))));
       liveReady = true;
       setLive(true, `${model} · speak in Hinglish, interrupt any time.`); setVS("listening");
       void tokens;
@@ -410,23 +431,52 @@ function renderApp(): void {
   }
   function stopLive(): void { finalizeTurn(); clearTimeout(speakTimer); stopMic?.(); stopMic = null; live?.close(); live = null; liveReady = false; player.flush(); setLive(false, "Voice off. Press the mic to talk to miku on the Gemini Live API."); }
 
-  $("form").addEventListener("submit", (e) => { e.preventDefault(); const v = typed.value; typed.value = ""; void handle(v); });
+  $("form").addEventListener("submit", (e) => { e.preventDefault(); const v = typed.value; typed.value = ""; syncAct(); void handle(v); });
   document.querySelectorAll<HTMLButtonElement>("[data-s]").forEach((b) => b.addEventListener("click", () => void handle(b.dataset.s!)));
 
   let recAbort: (() => void) | null = null;
   const SR = (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition;
-  if (choice.mode === "gemini" && getKey()) {
-    mic.addEventListener("click", () => { if (liveReady) stopLive(); else void startLive(); });
-  } else if (SR) {
-    const rec = new SR(); rec.lang = "hi-IN"; rec.interimResults = false; recAbort = () => { try { rec.abort(); } catch { /* idle */ } };
-    rec.onresult = (e: any) => void handle(e.results[0][0].transcript);
-    rec.onend = () => mic.classList.remove("on");
-    mic.addEventListener("click", () => { mic.classList.add("on"); rec.start(); });
-  } else { mic.disabled = true; mic.title = "Speech recognition not available in this browser. Type instead."; }
+  const dict = $<HTMLButtonElement>("dict"), sendBtn = $("sendBtn");
+  const syncAct = (): void => { const has = typed.value.trim().length > 0; sendBtn.hidden = !has; mic.hidden = has; };
+  typed.addEventListener("input", syncAct);
+  const gem = choice.mode === "gemini" && !!getKey();
+  if (SR) {
+    const rec = new SR(); rec.lang = "hi-IN"; rec.interimResults = true; rec.continuous = false;
+    let base = "";
+    recAbort = () => { try { rec.abort(); } catch { /* idle */ } };
+    rec.onstart = () => { base = typed.value ? typed.value.trimEnd() + " " : ""; dict.classList.add("on"); dict.setAttribute("aria-pressed", "true"); $("form").classList.add("dictating"); };
+    rec.onresult = (e: any) => { let t = ""; for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; typed.value = base + t; syncAct(); };
+    rec.onend = () => { dict.classList.remove("on"); dict.setAttribute("aria-pressed", "false"); $("form").classList.remove("dictating"); typed.focus(); };
+    rec.onerror = () => rec.onend();
+    dict.addEventListener("click", () => { if (dict.classList.contains("on")) rec.stop(); else { try { rec.start(); } catch { /* already started */ } } });
+  } else { dict.disabled = true; dict.title = "Dictation is not available in this browser. Type instead."; }
+  if (gem) mic.addEventListener("click", () => { if (liveReady) stopLive(); else void startLive(); });
+  else { mic.title = "Add a Gemini key in Settings for live voice. Opening dictation instead."; mic.addEventListener("click", () => dict.click()); }
   if (!(choice.mode === "gemini" && getKey())) livebar.querySelector("span")!.textContent = "Offline mode uses the browser's speech recognition. Add a Gemini key in Settings for native audio voice on the Live API.";
 
-  // Tabs (mobile): chat, sources, audit
+  // Collapsible panels (VS Code style), remembered across visits
   const shell = $("shell");
+  const PK = "miku.ui", ui: { closed: string[]; side: boolean; rail: boolean } = (() => { try { return { closed: [], side: true, rail: true, ...JSON.parse(localStorage.getItem(PK) || "{}") }; } catch { return { closed: [], side: true, rail: true }; } })();
+  const saveUi = (): void => { try { localStorage.setItem(PK, JSON.stringify(ui)); } catch { /* private mode */ } };
+  const applyUi = (): void => {
+    document.querySelectorAll<HTMLElement>("#shell .panel").forEach((pn) => {
+      const t = pn.querySelector<HTMLElement>(".ptitle"); if (!t) return;
+      const k = t.dataset.k ?? (t.dataset.k = (t.textContent ?? "").trim().toLowerCase());
+      const shut = ui.closed.includes(k); pn.classList.toggle("collapsed", shut);
+      t.tabIndex = 0; t.setAttribute("role", "button"); t.setAttribute("aria-expanded", String(!shut));
+    });
+    shell.classList.toggle("no-side", !ui.side); shell.classList.toggle("no-rail", !ui.rail);
+    $("tgSide").classList.toggle("on", ui.side); $("tgSide").setAttribute("aria-pressed", String(ui.side));
+    $("tgRail").classList.toggle("on", ui.rail); $("tgRail").setAttribute("aria-pressed", String(ui.rail));
+  };
+  const flipPanel = (t: HTMLElement): void => { const k = t.dataset.k ?? ""; ui.closed = ui.closed.includes(k) ? ui.closed.filter((x) => x !== k) : [...ui.closed, k]; saveUi(); applyUi(); };
+  $("shell").addEventListener("click", (e) => { const t = (e.target as HTMLElement).closest<HTMLElement>(".ptitle"); if (t) flipPanel(t); });
+  $("shell").addEventListener("keydown", (e) => { const t = (e.target as HTMLElement).closest<HTMLElement>(".ptitle"); if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); flipPanel(t); } });
+  applyUi(); new MutationObserver(() => applyUi()).observe($("modelPanel"), { childList: true });
+  $("tgSide").addEventListener("click", () => { ui.side = !ui.side; saveUi(); applyUi(); });
+  $("tgRail").addEventListener("click", () => { ui.rail = !ui.rail; saveUi(); applyUi(); });
+  document.addEventListener("keydown", (e) => { if (!(e.ctrlKey || e.metaKey) || !$("shell").isConnected) return; if (e.key === "b") { e.preventDefault(); $("tgSide").click(); } else if (e.key === "j") { e.preventDefault(); $("tgRail").click(); } });
+  // Tabs (mobile): chat, sources, audit
   document.querySelectorAll<HTMLButtonElement>("#tabs button").forEach((b) => b.addEventListener("click", () => {
     shell.dataset.tab = b.dataset.tab!;
     document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("on", x === b));

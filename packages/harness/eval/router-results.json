@@ -1,5 +1,5 @@
 {
-  "ran": "2026-12-04T07:27:11.224Z",
+  "ran": "2026-12-04T08:31:32.977Z",
   "note": "24 hand written cases. Not a benchmark.",
   "results": [
     {
@@ -10,17 +10,6 @@
       "medianMs": 0,
       "p95Ms": 0,
       "wrong": []
-    },
-    {
-      "name": "gemini-decision-1",
-      "n": 24,
-      "routeCorrect": 23,
-      "injectionCorrect": 24,
-      "medianMs": 176,
-      "p95Ms": 214,
-      "wrong": [
-        "meri salary kab aayegi -> evidence_question (want out_of_scope)"
-      ]
     }
   ]
 }
