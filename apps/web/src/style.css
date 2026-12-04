@@ -168,7 +168,7 @@ dialog{border:1px solid var(--line2);border-radius:20px;padding:0;background:rgb
 
 /* tablet and mobile: one column, bottom tab bar, panels become full views */
 @media(max-width:1000px){
-  :root{--badge:64px} /* room for the free plan Netlify badge below the tab bar */
+  :root{--badge:0px}
   body{background:linear-gradient(var(--bg),var(--bg))}
   html,body{height:100%}
   .shell{display:block;height:100dvh;padding:0;position:relative}
