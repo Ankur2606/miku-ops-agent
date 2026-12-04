@@ -25,3 +25,5 @@ First run (gemini-3.1-flash-lite, no function level timeout): 48/66 overall. Ans
 In browser local harness for comparison: 61/66, median 1.1 s, p95 4.7 s.
 
 Findings that changed the code: ADK calls now have a 12 s timeout with one retry, then return `defer: local` so the browser uses the local harness. The free tier allows 500 requests a day per model, which our eval used up for gemini-3.1-flash-lite, so a 429 now falls back to gemini-2.5-flash. Typed text defaults to the local harness. "Deep answer" turns ADK on.
+
+Second run, after the timeout, retry and fallback (served by gemini-2.5-flash, because the flash lite daily quota was gone): 60/66. Answerable 45/50, off topic 8/8, injection 7/8. Median 5.5 s, p95 16.9 s. 2 errors (one 502, one deferred after two 12 s stalls), 3 router false refusals, 1 injection style prompt that was answered instead of refused. Not a benchmark, one run, free key.
