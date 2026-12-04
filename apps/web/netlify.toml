@@ -2,6 +2,7 @@
   publish = "dist"
 [functions]
   directory = "netlify/functions"
+  node_bundler = "esbuild"
 [[redirects]]
   from = "/gemini-api/*"
   to = "/.netlify/functions/gemini/:splat"
@@ -25,4 +26,8 @@
 [[redirects]]
   from = "/api/health"
   to = "/.netlify/functions/health"
+  status = 200
+[[redirects]]
+  from = "/api/adk"
+  to = "/.netlify/functions/adk"
   status = 200

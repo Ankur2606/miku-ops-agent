@@ -36,6 +36,8 @@ Neo4j Aura: knowledge graph + audit nodes
 | Citation gate, two strike handoff, fault confirmation gate | Citation gate is advisory with audio models, fault confirmation is enforced in code | Same |
 | Neo4j graph (Text2Cypher, BFS) | Yes, through /api/graph | Yes, direct Query API |
 
+Optional ADK in the browser stack: `POST /api/adk` (Netlify Function, `@google/adk` 2.5.0) runs the Decisions router, an ADK LlmAgent with search_evidence and open_evidence tools, and the citation gate with two strikes, stateless per request, 50 s budget under Netlify's 60 s limit. Enable in the UI with `localStorage.setItem("miku.engine","adk")`. Default stays the in browser harness; the ADK path falls back to it on any error. Text only, no audio: Netlify Functions cannot hold a WebSocket, so browser voice still talks to Gemini Live directly.
+
 Neo4j holds 116 MikuNode nodes (15 tickets, 3 logs, 7 docs, 3 keyframes, 88 concepts) and 189 MENTIONS edges. Check it any time with `GET /api/health`, which reports configuration and live Neo4j counts without exposing secrets.
 
 After a human handoff the chat closes with a summary card and a "Start new chat" button. Replies match the language of the user's last message (Hinglish, Hindi, English, Spanish for fixed messages).
